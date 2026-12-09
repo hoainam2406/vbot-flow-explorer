@@ -192,7 +192,7 @@ describe("parityAnalyzer", () => {
     const realDataset = loadMergedDataset(process.cwd());
     const report = extractParityReport(realDataset);
 
-    expect(report.total).toBe(126);
+    expect(report.total).toBe(130);
     expect(report.iosOnly).toBeGreaterThan(0);
     expect(report.androidOnly).toBeGreaterThan(0);
     expect(report.behaviorDiff).toBeGreaterThan(0);
@@ -392,7 +392,7 @@ describe("parityAnalyzer", () => {
     });
   });
 
-  it("highlights the exact 4 new and updated parity items on Nam-dev-SBSI vs Nam-dev", () => {
+  it("highlights the new and updated parity items on Nam-dev-SBSI vs Nam-dev", () => {
     const baseDataset = loadMergedDatasetForBranch(process.cwd(), "Nam-dev");
     const sbsiDataset = loadMergedDatasetForBranch(
       process.cwd(),
@@ -416,11 +416,8 @@ describe("parityAnalyzer", () => {
       currentBranchLabel: "Nam-dev-SBSI",
     });
 
-    expect(delta.addedCount).toBe(4);
-    expect(delta.byNodeId["as-open-sheet"]?.status).toBe("added");
-    expect(delta.byNodeId["as-set-status"]?.status).toBe("added");
-    expect(delta.byNodeId["as-manage-reason-templates"]?.status).toBe("added");
-    expect(delta.byNodeId["as-auto-resume-reconnect"]?.status).toBe("added");
+    expect(delta.addedCount).toBe(1);
+    expect(delta.byNodeId["auth-sso-login"]?.status).toBe("added");
 
     const sbsiById = new Map(sbsiReport.items.map((i) => [i.nodeId, i]));
     const baseById = new Map(baseReport.items.map((i) => [i.nodeId, i]));
@@ -433,31 +430,23 @@ describe("parityAnalyzer", () => {
     for (const [nodeId, baseItem] of baseById) {
       expect(sbsiById.get(nodeId)?.code).toBe(baseItem.code);
     }
+    expect(sbsiById.get("auth-sso-login")?.code).toBe("AUTH-29");
+    expect(sbsiById.get("auth-sso-login")?.assessment.verdict).toBe("synced");
+    expect(sbsiById.get("auth-sso-login")?.assessment.fixTarget).toBe("none");
     expect(sbsiById.get("as-open-sheet")?.code).toBe("HUB-22");
     expect(sbsiById.get("as-set-status")?.code).toBe("HUB-23");
     expect(sbsiById.get("as-manage-reason-templates")?.code).toBe("HUB-24");
     expect(sbsiById.get("as-auto-resume-reconnect")?.code).toBe("HUB-25");
-    expect(sbsiById.get("as-open-sheet")?.assessment.verdict).toBe("synced");
-    expect(sbsiById.get("as-open-sheet")?.assessment.fixTarget).toBe("none");
-    expect(sbsiById.get("as-set-status")?.assessment.verdict).toBe("synced");
-    expect(sbsiById.get("as-set-status")?.assessment.fixTarget).toBe("none");
-    expect(sbsiById.get("as-manage-reason-templates")?.assessment.verdict).toBe(
-      "synced",
-    );
-    expect(
-      sbsiById.get("as-manage-reason-templates")?.assessment.fixTarget,
-    ).toBe("none");
 
     expect(delta.byNodeId["call-ctrl-survey"]).toEqual({
       status: "updated",
       previousVerdict: "synced",
       previousFixTarget: "none",
     });
-    expect(delta.byNodeId["agent-status-capsule"]).toEqual({
+    expect(delta.byNodeId["call-incall-miniapps"]).toEqual({
       status: "updated",
-      previousVerdict: "logic_diff",
-      previousFixTarget: "tbd",
+      previousVerdict: "synced",
+      previousFixTarget: "none",
     });
-    expect(delta.byNodeId["call-incall-miniapps"]?.status).toBe("inherited");
   });
 });

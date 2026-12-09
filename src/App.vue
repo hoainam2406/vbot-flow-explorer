@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, provide, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, provide, ref, watch } from 'vue';
 import { Minimize2 } from 'lucide-vue-next';
 import dataset from 'virtual:flow-dataset';
 import {
@@ -48,8 +48,15 @@ import {
   type GuideQuickAction,
 } from './core/appTourEngine';
 import { PUBLIC_TOUR_STEPS } from './data/publicGuideData';
+import type { CodebaseRegistryFile } from './data/codebaseSchema';
 import type { FlowEdgeData, FlowNodeData, Scenario } from './data/schema';
+import type { SdkRegistryFile } from './data/sdkSchema';
 import type { GovernanceHubTab } from './components/GovernanceHubModal.vue';
+import type {
+  SdkDetailSubTab,
+  SdkManagerLaunchContext,
+  SdkManagerTab,
+} from './components/SdkManagerModal.vue';
 
 const ParityMatrixModal = __ENABLE_TECH_MODE__
   ? defineAsyncComponent(() => import('./components/ParityMatrixModal.vue'))
@@ -81,6 +88,12 @@ const ScenarioEditorModal = __ENABLE_TECH_MODE__
 const SourcePeekModal = __ENABLE_TECH_MODE__
   ? defineAsyncComponent(() => import('./components/SourcePeekModal.vue'))
   : null;
+const SdkManagerModal = __ENABLE_TECH_MODE__
+  ? defineAsyncComponent(() => import('./components/SdkManagerModal.vue'))
+  : null;
+const CodebaseNavigatorModal = __ENABLE_TECH_MODE__
+  ? defineAsyncComponent(() => import('./components/CodebaseNavigatorModal.vue'))
+  : null;
 
 const explorer = createFlowExplorerState(dataset, __ENABLE_TECH_MODE__);
 provide(FLOW_EXPLORER_KEY, explorer);
@@ -107,6 +120,35 @@ const addFlowOpen = ref(false);
 const addFlowAnchor = ref<FlowNodeData | null>(null);
 const governanceOpen = ref(false);
 const governanceTab = ref<GovernanceHubTab>('dashboard');
+const sdkManagerOpen = ref(false);
+const sdkManagerTab = ref<SdkManagerTab>('catalog');
+const sdkDetailTab = ref<SdkDetailSubTab>('overview');
+const sdkSelectedId = ref<string>('');
+const sdkLaunchContext = ref<SdkManagerLaunchContext | null>(null);
+const sdkBaseRegistry = ref<SdkRegistryFile | null>(null);
+const sdkActiveRegistry = ref<SdkRegistryFile | null>(null);
+const sdkUndoStack = ref<SdkRegistryFile[]>([]);
+const sdkHasDraft = ref(false);
+const sdkSaving = ref(false);
+const codebaseNavigatorOpen = ref(false);
+const codebaseBaseRegistry = ref<CodebaseRegistryFile | null>(null);
+const codebaseActiveRegistry = ref<CodebaseRegistryFile | null>(null);
+const codebaseUndoStack = ref<CodebaseRegistryFile[]>([]);
+const codebaseHasDraft = ref(false);
+const codebaseSaving = ref(false);
+const sdkWarningCount = computed(() => {
+  const reg = sdkActiveRegistry.value;
+  if (!reg) return 0;
+  let count = 0;
+  for (const sdk of reg.sdks) {
+    if (sdk.lifecycleStatus === 'deprecated') count += 1;
+    if (sdk.publishedVersion && sdk.publishedVersion !== sdk.currentVersion) count += 1;
+  }
+  for (const row of reg.compatibilityMatrix) {
+    if (row.status === 'warning' || row.status === 'incompatible') count += 1;
+  }
+  return count;
+});
 const sourcePeekOpen = ref(false);
 const sourcePeekContext = ref<SourcePeekLaunchContext | null>(null);
 const localGitStatus = ref<LocalGitStatusResult | null>(null);
@@ -126,6 +168,8 @@ const openMiniAppBridge = (context?: MiniAppBridgeLaunchContext) => {
   if (!__ENABLE_TECH_MODE__) return;
   parityOpen.value = false;
   governanceOpen.value = false;
+  sdkManagerOpen.value = false;
+  codebaseNavigatorOpen.value = false;
   miniAppLaunchContext.value = context ?? null;
   miniAppModalOpen.value = true;
 };
@@ -134,6 +178,8 @@ const openParity = () => {
   if (!__ENABLE_TECH_MODE__) return;
   miniAppModalOpen.value = false;
   governanceOpen.value = false;
+  sdkManagerOpen.value = false;
+  codebaseNavigatorOpen.value = false;
   explorer.setAudienceMode('tech');
   parityOpen.value = true;
 };
@@ -142,9 +188,259 @@ const openGovernance = (tab: GovernanceHubTab = 'dashboard') => {
   if (!__ENABLE_TECH_MODE__) return;
   miniAppModalOpen.value = false;
   parityOpen.value = false;
+  sdkManagerOpen.value = false;
+  codebaseNavigatorOpen.value = false;
   explorer.setAudienceMode('tech');
   governanceTab.value = tab;
   governanceOpen.value = true;
+};
+
+const openSdkManager = (context?: SdkManagerLaunchContext) => {
+  if (!__ENABLE_TECH_MODE__) return;
+  miniAppModalOpen.value = false;
+  parityOpen.value = false;
+  governanceOpen.value = false;
+  codebaseNavigatorOpen.value = false;
+  explorer.setAudienceMode('tech');
+  if (context?.tab) {
+    sdkManagerTab.value = context.tab;
+  }
+  if (context?.detailTab) {
+    sdkDetailTab.value = context.detailTab;
+  }
+  if (context?.sdkId) {
+    sdkSelectedId.value = context.sdkId;
+  }
+  sdkLaunchContext.value = context ?? {
+    tab: sdkManagerTab.value,
+    detailTab: sdkDetailTab.value,
+    ...(sdkSelectedId.value ? { sdkId: sdkSelectedId.value } : {}),
+  };
+  sdkManagerOpen.value = true;
+};
+
+const openCodebaseNavigator = () => {
+  if (!__ENABLE_TECH_MODE__) return;
+  miniAppModalOpen.value = false;
+  parityOpen.value = false;
+  governanceOpen.value = false;
+  sdkManagerOpen.value = false;
+  explorer.setAudienceMode('tech');
+  codebaseNavigatorOpen.value = true;
+};
+
+const loadSdkRegistryForCurrentBranch = async (branchId: string) => {
+  if (!__ENABLE_TECH_MODE__) return;
+  try {
+    const [{ loadBranchSdkRegistry }, { loadSdkDraft }] = await Promise.all([
+      import('virtual:sdk-registry'),
+      import('./core/sdkDraftStore'),
+    ]);
+    const loaded = await loadBranchSdkRegistry(branchId);
+    if (!loaded) return;
+    sdkBaseRegistry.value = loaded;
+    const savedDraft = loadSdkDraft(branchId);
+    if (savedDraft) {
+      sdkActiveRegistry.value = savedDraft;
+      sdkHasDraft.value = true;
+    } else {
+      sdkActiveRegistry.value = loaded;
+      sdkHasDraft.value = false;
+    }
+    sdkUndoStack.value = [];
+  } catch (err) {
+    pushToast(
+      err instanceof Error ? err.message : 'Không thể tải dữ liệu Quản lý SDK',
+      'error',
+    );
+  }
+};
+
+const handleUpdateSdkRegistry = async (next: SdkRegistryFile) => {
+  if (!__ENABLE_TECH_MODE__ || !sdkActiveRegistry.value) return;
+  const { saveSdkDraft } = await import('./core/sdkDraftStore');
+  sdkUndoStack.value = [...sdkUndoStack.value.slice(-19), sdkActiveRegistry.value];
+  sdkActiveRegistry.value = next;
+  sdkHasDraft.value = true;
+  saveSdkDraft(next, explorer.activeBranchId.value);
+};
+
+const handleUndoSdkDraft = async () => {
+  if (!__ENABLE_TECH_MODE__ || sdkUndoStack.value.length === 0) return;
+  const { saveSdkDraft } = await import('./core/sdkDraftStore');
+  const prev = sdkUndoStack.value[sdkUndoStack.value.length - 1];
+  sdkUndoStack.value = sdkUndoStack.value.slice(0, -1);
+  sdkActiveRegistry.value = prev;
+  sdkHasDraft.value = true;
+  saveSdkDraft(prev, explorer.activeBranchId.value);
+  pushToast('Đã hoàn tác chỉnh sửa SDK gần nhất', 'info');
+};
+
+const handleDiscardSdkDraft = async () => {
+  if (!__ENABLE_TECH_MODE__ || !sdkBaseRegistry.value) return;
+  const { clearSdkDraft } = await import('./core/sdkDraftStore');
+  clearSdkDraft(explorer.activeBranchId.value);
+  sdkActiveRegistry.value = sdkBaseRegistry.value;
+  sdkUndoStack.value = [];
+  sdkHasDraft.value = false;
+  pushToast('Đã hủy toàn bộ thay đổi SDK nháp', 'info');
+};
+
+const handleSaveLocalSdkRegistry = async () => {
+  if (!__ENABLE_TECH_MODE__ || !localDevWritable.value || !sdkActiveRegistry.value) return;
+  sdkSaving.value = true;
+  try {
+    const resp = await fetch('/__vbot-dev/save-sdks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        registry: sdkActiveRegistry.value,
+        branchId: explorer.activeBranchId.value,
+      }),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      file?: string;
+      error?: string;
+      errors?: string[];
+    };
+    if (!resp.ok || !data.ok) {
+      pushToast(data.errors?.[0] ?? data.error ?? 'Lưu dữ liệu SDK thất bại', 'error');
+      return;
+    }
+    const { clearSdkDraft } = await import('./core/sdkDraftStore');
+    clearSdkDraft(explorer.activeBranchId.value);
+    sdkBaseRegistry.value = sdkActiveRegistry.value;
+    sdkUndoStack.value = [];
+    sdkHasDraft.value = false;
+    pushToast(`Đã lưu dữ liệu SDK vào ${data.file ?? 'data/sdks.json'}`, 'success');
+  } catch (err) {
+    pushToast(
+      err instanceof Error ? err.message : 'Không thể kết nối server local để lưu SDK',
+      'error',
+    );
+  } finally {
+    sdkSaving.value = false;
+  }
+};
+
+const handleImportSdkJson = async (rawJson: string) => {
+  if (!__ENABLE_TECH_MODE__) return;
+  const { parseImportedSdkRegistryJson } = await import('./core/sdkDraftStore');
+  const parsed = parseImportedSdkRegistryJson(rawJson);
+  if (!parsed.ok) {
+    pushToast(parsed.error, 'error');
+    return;
+  }
+  await handleUpdateSdkRegistry(parsed.data);
+  pushToast(`Đã nhập ${parsed.data.sdks.length} gói SDK vào nháp`, 'success');
+};
+
+const loadCodebaseRegistryForCurrentBranch = async (branchId: string) => {
+  if (!__ENABLE_TECH_MODE__) return;
+  try {
+    const [{ loadBranchCodebaseRegistry }, { loadCodebaseDraft }] = await Promise.all([
+      import('virtual:codebase-registry'),
+      import('./core/codebaseDraftStore'),
+    ]);
+    const loaded = await loadBranchCodebaseRegistry(branchId);
+    if (!loaded) return;
+    codebaseBaseRegistry.value = loaded;
+    const savedDraft = loadCodebaseDraft(branchId);
+    if (savedDraft) {
+      codebaseActiveRegistry.value = savedDraft;
+      codebaseHasDraft.value = true;
+    } else {
+      codebaseActiveRegistry.value = loaded;
+      codebaseHasDraft.value = false;
+    }
+    codebaseUndoStack.value = [];
+  } catch (err) {
+    pushToast(
+      err instanceof Error ? err.message : 'Không thể tải dữ liệu Source Map',
+      'error',
+    );
+  }
+};
+
+const handleUpdateCodebaseRegistry = async (next: CodebaseRegistryFile) => {
+  if (!__ENABLE_TECH_MODE__ || !codebaseActiveRegistry.value) return;
+  const { saveCodebaseDraft } = await import('./core/codebaseDraftStore');
+  codebaseUndoStack.value = [...codebaseUndoStack.value.slice(-19), codebaseActiveRegistry.value];
+  codebaseActiveRegistry.value = next;
+  codebaseHasDraft.value = true;
+  saveCodebaseDraft(next, explorer.activeBranchId.value);
+};
+
+const handleUndoCodebaseDraft = async () => {
+  if (!__ENABLE_TECH_MODE__ || codebaseUndoStack.value.length === 0) return;
+  const { saveCodebaseDraft } = await import('./core/codebaseDraftStore');
+  const prev = codebaseUndoStack.value[codebaseUndoStack.value.length - 1];
+  codebaseUndoStack.value = codebaseUndoStack.value.slice(0, -1);
+  codebaseActiveRegistry.value = prev;
+  codebaseHasDraft.value = true;
+  saveCodebaseDraft(prev, explorer.activeBranchId.value);
+  pushToast('Đã hoàn tác chỉnh sửa Source Map gần nhất', 'info');
+};
+
+const handleDiscardCodebaseDraft = async () => {
+  if (!__ENABLE_TECH_MODE__ || !codebaseBaseRegistry.value) return;
+  const { clearCodebaseDraft } = await import('./core/codebaseDraftStore');
+  clearCodebaseDraft(explorer.activeBranchId.value);
+  codebaseActiveRegistry.value = codebaseBaseRegistry.value;
+  codebaseUndoStack.value = [];
+  codebaseHasDraft.value = false;
+  pushToast('Đã hủy toàn bộ thay đổi Source Map nháp', 'info');
+};
+
+const handleSaveLocalCodebaseRegistry = async () => {
+  if (!__ENABLE_TECH_MODE__ || !localDevWritable.value || !codebaseActiveRegistry.value) return;
+  codebaseSaving.value = true;
+  try {
+    const resp = await fetch('/__vbot-dev/save-codebase', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        registry: codebaseActiveRegistry.value,
+        branchId: explorer.activeBranchId.value,
+      }),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      file?: string;
+      error?: string;
+      errors?: string[];
+    };
+    if (!resp.ok || !data.ok) {
+      pushToast(data.errors?.[0] ?? data.error ?? 'Lưu dữ liệu Source Map thất bại', 'error');
+      return;
+    }
+    const { clearCodebaseDraft } = await import('./core/codebaseDraftStore');
+    clearCodebaseDraft(explorer.activeBranchId.value);
+    codebaseBaseRegistry.value = codebaseActiveRegistry.value;
+    codebaseUndoStack.value = [];
+    codebaseHasDraft.value = false;
+    pushToast(`Đã lưu Source Map vào ${data.file ?? 'data/codebase.json'}`, 'success');
+  } catch (err) {
+    pushToast(
+      err instanceof Error ? err.message : 'Không thể kết nối server local để lưu Source Map',
+      'error',
+    );
+  } finally {
+    codebaseSaving.value = false;
+  }
+};
+
+const handleImportCodebaseJson = async (rawJson: string) => {
+  if (!__ENABLE_TECH_MODE__) return;
+  const { parseImportedCodebaseRegistryJson } = await import('./core/codebaseDraftStore');
+  const parsed = parseImportedCodebaseRegistryJson(rawJson);
+  if (!parsed.ok) {
+    pushToast(parsed.error, 'error');
+    return;
+  }
+  await handleUpdateCodebaseRegistry(parsed.data);
+  pushToast(`Đã nhập ${parsed.data.files.length} file vào Source Map nháp`, 'success');
 };
 
 const openSourcePeek = (context?: SourcePeekLaunchContext) => {
@@ -257,6 +553,8 @@ const startAppTour = async (requestedTrack?: AppTourTrack) => {
   miniAppModalOpen.value = false;
   parityOpen.value = false;
   governanceOpen.value = false;
+  sdkManagerOpen.value = false;
+  codebaseNavigatorOpen.value = false;
   guideOpen.value = false;
   searchOpen.value = false;
   settingsOpen.value = false;
@@ -329,6 +627,8 @@ const handleGuideQuickAction = (action: GuideQuickAction) => {
     miniAppModalOpen.value = false;
     parityOpen.value = false;
     governanceOpen.value = false;
+    sdkManagerOpen.value = false;
+    codebaseNavigatorOpen.value = false;
     if (action.platform && __ENABLE_TECH_MODE__) {
       explorer.setAudienceMode('tech');
       explorer.setPlatformMode(action.platform);
@@ -535,6 +835,8 @@ const handleSwitchBranch = async (
     const { loadDraftPatches } = await import('./core/datasetDraftStore');
     const savedDrafts = loadDraftPatches(nextBranchId);
     await syncDraftOverlay(savedDrafts, false);
+    await loadSdkRegistryForCurrentBranch(nextBranchId);
+    await loadCodebaseRegistryForCurrentBranch(nextBranchId);
 
     if (!options?.silent) {
       pushToast(`Đã chuyển sang nhánh ${nextBranchId}`, 'success');
@@ -794,6 +1096,22 @@ const applyInitialState = () => {
           ? gtab
           : 'dashboard';
       openGovernance(validGtab);
+    } else if (viewParam === 'sdk') {
+      const stab = mergedParams.get('tab');
+      const validTab: SdkManagerTab =
+        stab === 'catalog' || stab === 'releases' || stab === 'matrix' ? stab : 'catalog';
+      const detailParam = mergedParams.get('detail');
+      const validDetail: SdkDetailSubTab =
+        detailParam === 'overview' ||
+        detailParam === 'capabilities' ||
+        detailParam === 'flows' ||
+        detailParam === 'compare'
+          ? detailParam
+          : 'overview';
+      const sdkParam = mergedParams.get('sdk') ?? undefined;
+      openSdkManager({ tab: validTab, detailTab: validDetail, sdkId: sdkParam });
+    } else if (viewParam === 'codebase') {
+      openCodebaseNavigator();
     }
   }
 
@@ -855,6 +1173,17 @@ const syncToUrl = () => {
       } else if (governanceOpen.value) {
         params.set('view', 'governance');
         params.set('gtab', governanceTab.value);
+      } else if (sdkManagerOpen.value) {
+        params.set('view', 'sdk');
+        params.set('tab', sdkManagerTab.value);
+        if (sdkDetailTab.value !== 'overview') {
+          params.set('detail', sdkDetailTab.value);
+        }
+        if (sdkSelectedId.value) {
+          params.set('sdk', sdkSelectedId.value);
+        }
+      } else if (codebaseNavigatorOpen.value) {
+        params.set('view', 'codebase');
       }
     }
   }
@@ -879,6 +1208,8 @@ useKeyboardNavigation({
     impactOpen.value ||
     addFlowOpen.value ||
     governanceOpen.value ||
+    sdkManagerOpen.value ||
+    codebaseNavigatorOpen.value ||
     edgeEditorOpen.value ||
     scenarioEditorOpen.value ||
     miniAppModalOpen.value ||
@@ -916,6 +1247,8 @@ onMounted(async () => {
       if (saved.length > 0) {
         await syncDraftOverlay(saved, false);
       }
+      await loadSdkRegistryForCurrentBranch(explorer.activeBranchId.value);
+      await loadCodebaseRegistryForCurrentBranch(explorer.activeBranchId.value);
     }
     if (import.meta.env.DEV) {
       try {
@@ -945,6 +1278,11 @@ watch(
     () => parityOpen.value,
     () => governanceOpen.value,
     () => governanceTab.value,
+    () => sdkManagerOpen.value,
+    () => sdkManagerTab.value,
+    () => sdkDetailTab.value,
+    () => sdkSelectedId.value,
+    () => codebaseNavigatorOpen.value,
   ],
   () => {
     if (!hydrated.value) return;
@@ -966,6 +1304,8 @@ watch(
       if (miniAppModalOpen.value) miniAppModalOpen.value = false;
       if (parityOpen.value) parityOpen.value = false;
       if (governanceOpen.value) governanceOpen.value = false;
+      if (sdkManagerOpen.value) sdkManagerOpen.value = false;
+      if (codebaseNavigatorOpen.value) codebaseNavigatorOpen.value = false;
     }
   },
 );
@@ -993,6 +1333,9 @@ watch(
     <TopBar
       v-if="!explorer.zenMode.value"
       :mini-app-studio-open="miniAppModalOpen"
+      :sdk-manager-open="sdkManagerOpen"
+      :sdk-warning-count="sdkWarningCount"
+      :codebase-navigator-open="codebaseNavigatorOpen"
       :parity-page-open="parityOpen"
       :governance-page-open="governanceOpen"
       :available-branches="availableBranches"
@@ -1009,6 +1352,10 @@ watch(
       @open-settings="openSettings()"
       @open-miniapp-bridge="openMiniAppBridge()"
       @close-miniapp-bridge="miniAppModalOpen = false"
+      @open-sdk-manager="openSdkManager()"
+      @close-sdk-manager="sdkManagerOpen = false"
+      @open-codebase-navigator="openCodebaseNavigator()"
+      @close-codebase-navigator="codebaseNavigatorOpen = false"
       @open-governance="openGovernance()"
       @close-governance="governanceOpen = false"
     />
@@ -1039,7 +1386,7 @@ watch(
     />
 
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
-      <div v-show="!miniAppModalOpen && !parityOpen && !governanceOpen" class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div v-show="!miniAppModalOpen && !sdkManagerOpen && !codebaseNavigatorOpen && !parityOpen && !governanceOpen" class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <FlowCanvas
           class="min-w-0 flex-1"
           @open-guide="guideOpen = true"
@@ -1107,6 +1454,69 @@ watch(
         @apply-draft-patches="handleApplyDraftPatches($event)"
         @open-parity="openParity()"
       />
+      <component
+        :is="SdkManagerModal"
+        v-if="SdkManagerModal && sdkManagerOpen && sdkActiveRegistry"
+        v-model:open="sdkManagerOpen"
+        :registry="sdkActiveRegistry"
+        :active-branch-id="explorer.activeBranchId.value"
+        :has-draft="sdkHasDraft"
+        :can-undo="sdkUndoStack.length > 0"
+        :local-dev-writable="localDevWritable"
+        :saving="sdkSaving"
+        :initial-context="sdkLaunchContext"
+        class="min-h-0 min-w-0 flex-1"
+        @update:tab="sdkManagerTab = $event"
+        @update:detail-tab="sdkDetailTab = $event"
+        @update:selected-sdk-id="sdkSelectedId = $event"
+        @update:registry="handleUpdateSdkRegistry($event)"
+        @undo-draft="handleUndoSdkDraft"
+        @discard-draft="handleDiscardSdkDraft"
+        @save-local="handleSaveLocalSdkRegistry"
+        @import-json="handleImportSdkJson($event)"
+        @jump-node="
+          sdkManagerOpen = false;
+          explorer.jumpToNode($event);
+        "
+        @open-mini-app-studio="openMiniAppBridge({ tab: 'sandbox' })"
+        @open-source-peek="openSourcePeek($event)"
+      />
+      <div
+        v-else-if="SdkManagerModal && sdkManagerOpen && !sdkActiveRegistry"
+        class="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-slate-50 text-xs font-medium text-slate-500 dark:bg-[#090d16] dark:text-slate-400"
+      >
+        Đang tải dữ liệu Quản lý SDK...
+      </div>
+      <component
+        :is="CodebaseNavigatorModal"
+        v-if="CodebaseNavigatorModal && codebaseNavigatorOpen && codebaseActiveRegistry"
+        v-model:open="codebaseNavigatorOpen"
+        :registry="codebaseActiveRegistry"
+        :dataset="explorer.dataset"
+        :active-branch-id="explorer.activeBranchId.value"
+        :has-draft="codebaseHasDraft"
+        :can-undo="codebaseUndoStack.length > 0"
+        :local-dev-writable="localDevWritable"
+        :saving="codebaseSaving"
+        class="min-h-0 min-w-0 flex-1"
+        @update:registry="handleUpdateCodebaseRegistry($event)"
+        @undo-draft="handleUndoCodebaseDraft"
+        @discard-draft="handleDiscardCodebaseDraft"
+        @save-local="handleSaveLocalCodebaseRegistry"
+        @import-json="handleImportCodebaseJson($event)"
+        @open-source-peek="openSourcePeek($event)"
+        @jump-to-node="
+          codebaseNavigatorOpen = false;
+          explorer.setAudienceMode('tech');
+          explorer.jumpToNode($event);
+        "
+      />
+      <div
+        v-else-if="CodebaseNavigatorModal && codebaseNavigatorOpen && !codebaseActiveRegistry"
+        class="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-slate-50 text-xs font-medium text-slate-500 dark:bg-[#090d16] dark:text-slate-400"
+      >
+        Đang tải dữ liệu Source Map...
+      </div>
     </div>
 
     <SearchModal
@@ -1117,6 +1527,7 @@ watch(
       @open-settings="openSettings()"
       @open-impact="openImpact()"
       @open-miniapp-bridge="openMiniAppBridge()"
+      @open-sdk-manager="openSdkManager($event ? { tab: $event } : undefined)"
       @open-governance="openGovernance($event)"
       @import-patch="triggerImportPatchFromPalette"
       @export-png="handlePaletteExportPng"

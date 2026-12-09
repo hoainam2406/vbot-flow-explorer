@@ -192,31 +192,40 @@
         {
           "id": "global-search",
           "label": "Tìm kiếm toàn cục & Gọi nhanh",
-          "techLabel": "Tìm kiếm toàn cục (iOS 2 tab vs Android 6 tab + Quét QR)",
+          "techLabel": "Tìm kiếm toàn cục (CRM API Khách hàng + Tab Thành viên trên cả iOS & Android)",
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Bấm kính lúp trên thanh tiêu đề để tìm nhanh khách hàng, người dùng VBot, liên hệ hoặc lịch sử gần đây và bấm gọi ngay tại chỗ.",
-            "tech": "iOS qSearchViewController tìm trên 2 tab (Khách hàng & Người dùng VBot); Android SearchAllFullActivity tìm trên 6 tab (Người dùng, Thành viên, Danh bạ, Gần đây, Tin nhắn, Ticket) và kèm nút quét QR."
+            "overview": "Bấm kính lúp trên thanh tiêu đề để tìm nhanh khách hàng CRM, thành viên nội bộ, người dùng VBot hoặc lịch sử gần đây và bấm gọi ngay tại chỗ.",
+            "tech": "Đã nâng cấp đồng bộ: cả iOS (GlobalSearchHelper + SearchCustomerViewController dùng APIService+MiniCRM + SearchMemberViewController + SearchUserViewController) và Android (GlobalSearchHelper + SearchAllFullActivity + SearchCustomerFragment/SearchCustomerCrmViewModel + SearchMemberFragment) đều tìm khách hàng qua CRM API và bổ sung tab Thành viên."
           },
           "techDetail": {
-            "platformDiffNote": "iOS qSearchViewController chỉ gắn 2 tab hoạt động (SearchCustomerVC & SearchUserVC; qTaskVC là stub rỗng) trên mọi tab; Android ẩn icon kính lúp khi đang ở Tab 3 (UserContactsFragment), mở SearchAllFullActivity với 6 tab + danh sách gọi gần đây khi ô tìm rỗng.",
+            "platformDiffNote": "Cả 2 HĐH đều đã chuyển tìm Khách hàng sang CRM API và dùng GlobalSearchHelper + tab Thành viên; Android giữ thêm các tab Danh bạ, Gần đây, Tin nhắn, Ticket và ẩn icon kính lúp ở Tab 3.",
             "apisOrEvents": [
-              "GET /api/customer/getAll (iOS SearchCustomerVC)",
-              "GET /api/User/getUserInfo (iOS SearchUserVC)",
-              "GET api/User/SearchUser & GET api/Contact/getAll & GET api/ticketV2/getAll (Android)"
+              "CRM API Customer Search (APIService+MiniCRM / CustomerApiService + CrmFieldCache)",
+              "GET /api/User/getUserInfo (iOS SearchUserVC) & GET api/User/SearchUser (Android)",
+              "GET api/Contact/getAll & GET api/ticketV2/getAll (Android)"
             ],
             "codeRefs": [
               "VBot/Controller/NewController/Search/qSearchViewController.swift",
+              "VBot/Controller/NewController/Search/GlobalSearchHelper.swift",
               "VBot/Controller/NewController/Search/SearchCustomerViewController.swift",
-              "VBot/Controller/NewController/Search/SearchUserViewController.swift"
+              "VBot/Controller/NewController/Search/SearchMemberViewController.swift",
+              "VBot/Controller/NewController/Search/SearchUserViewController.swift",
+              "VBot/Service/API/Endpoints/APIService+MiniCRM.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "MainActivity.ivSearch (ẩn tại TAB_USER_CONTACTS = 3) mở SearchAllFullActivity với 6 tab (SearchVBotAccountFragment, SearchMemberFragment, SearchPhoneBookFragment, SearchRecentlyFragment, SearchMessageFragment, SearchTaskFragment) + quét QR.",
+                "summary": "MainActivity.ivSearch (ẩn tại TAB_USER_CONTACTS = 3) mở SearchAllFullActivity + GlobalSearchHelper với tab Khách hàng CRM (SearchCustomerFragment + SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache), Thành viên (SearchMemberFragment), Tài khoản VBot, Danh bạ, Gần đây, Tin nhắn, Ticket.",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchAllFullActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/GlobalSearchHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchCustomerFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/SearchCustomerCrmViewModel.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CustomerApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CrmFieldCache.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchVBotAccountFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchPhoneBookFragment.kt"
                 ]
@@ -228,10 +237,14 @@
               "sameLogic": false,
               "sameOutcome": false,
               "needsFix": "consider",
-              "explanation": "iOS qSearchViewController chỉ có 2 tab chạy được (tab Task bị rỗng) và luôn hiện trên mọi tab; Android có 6 tab đầy đủ + danh sách gợi ý khi rỗng nhưng lại ẩn icon kính lúp khi đang đứng ở Tab 3.",
-              "recommendation": "Cân nhắc với PO: mở rộng tab tìm kiếm cho iOS (hoặc bỏ tab stub qTaskVC) và thống nhất có hiện icon Tìm kiếm ở Tab 3 hay không.",
+              "explanation": "Khách hàng CRM API + Tab Thành viên (GlobalSearchHelper) đã đồng bộ giữa iOS và Android; Android vẫn có thêm các tab Danh bạ, Gần đây, Tin nhắn, Ticket.",
+              "recommendation": "Tiếp tục giữ đồng bộ GlobalSearchHelper / CRM Field Cache.",
               "fixTarget": "both"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-09"
           },
           "relatedNodeIds": [
             "qr-code-hub"
@@ -1908,29 +1921,41 @@
         },
         {
           "id": "gs-results",
-          "label": "Hiển thị kết quả theo nhóm Khách hàng, Người dùng & Dữ liệu",
-          "techLabel": "Kết quả tìm: iOS 2 tab vs Android 6 tab (User/Member/Contact/Recent/Msg/Ticket)",
+          "label": "Hiển thị kết quả theo nhóm Khách hàng CRM, Thành viên & Dữ liệu",
+          "techLabel": "Kết quả tìm: CRM API Khách hàng + Tab Thành viên (GlobalSearchHelper iOS & Android)",
           "kind": "process",
           "audience": "all",
           "summary": {
-            "overview": "Phân nhóm kết quả tìm kiếm rõ ràng theo Khách hàng, Người dùng VBot (và Thành viên, Danh bạ, Lịch sử, Tin nhắn, Công việc trên Android).",
-            "tech": "iOS broadcast Notifications.searchNoti tới 2 controller (SearchCustomerVC dùng GET /api/customer/getAll & SearchUserVC dùng GET /api/User/getUserInfo); Android chạy đồng loạt 6 fragment."
+            "overview": "Phân nhóm kết quả tìm kiếm rõ ràng theo Khách hàng (dữ liệu CRM), Thành viên dự án, Người dùng VBot (và Danh bạ, Lịch sử, Tin nhắn, Công việc trên Android).",
+            "tech": "iOS dùng GlobalSearchHelper + SearchCustomerViewController (APIService+MiniCRM) + SearchMemberViewController + SearchUserViewController; Android dùng GlobalSearchHelper + SearchCustomerFragment (SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache) + SearchMemberFragment + các tab mở rộng."
           },
           "techDetail": {
             "codeRefs": [
+              "VBot/Controller/NewController/Search/GlobalSearchHelper.swift",
               "VBot/Controller/NewController/Search/SearchCustomerViewController.swift",
-              "VBot/Controller/NewController/Search/SearchUserViewController.swift"
+              "VBot/Controller/NewController/Search/SearchMemberViewController.swift",
+              "VBot/Controller/NewController/Search/SearchUserViewController.swift",
+              "VBot/Service/API/Endpoints/APIService+MiniCRM.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "SearchAllFullActivity chạy 6 fragment: SearchVBotAccount (User/SearchUser), SearchMember (local), SearchPhoneBook (Contact/getAll), SearchRecently (Realm), SearchMessage (Realm) & SearchTask (ticketV2/getAll).",
+                "summary": "SearchAllFullActivity + GlobalSearchHelper chạy SearchCustomerFragment (SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache), SearchMemberFragment, SearchVBotAccountFragment, SearchPhoneBookFragment, SearchRecently, SearchMessage & SearchTask.",
                 "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/GlobalSearchHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchCustomerFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/SearchCustomerCrmViewModel.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CustomerApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CrmFieldCache.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchVBotAccountFragment.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchPhoneBookFragment.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchPhoneBookFragment.kt"
                 ]
               }
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-09"
           }
         },
         {

@@ -17,6 +17,7 @@ import {
   Maximize2,
   Moon,
   Network,
+  Package,
   Pin,
   Play,
   Scale,
@@ -38,6 +39,7 @@ import type { AppTourTrack } from '../core/appTourEngine';
 import { saveLayoutDirection } from '../core/explorerPreferences';
 import { getNodeDisplayLabel } from '../core/graphEngine';
 import type { GovernanceHubTab } from './GovernanceHubModal.vue';
+import type { SdkManagerTab } from './SdkManagerModal.vue';
 import type { FlowNodeData } from '../data/schema';
 
 const props = defineProps<{
@@ -52,6 +54,7 @@ const emit = defineEmits<{
   openSettings: [];
   openImpact: [];
   openMiniappBridge: [];
+  openSdkManager: [tab?: SdkManagerTab];
   openGovernance: [tab?: GovernanceHubTab];
   importPatch: [];
   exportPng: [];
@@ -264,6 +267,30 @@ const allCommands = computed<PaletteCommand[]>(() => {
         run: () => {
           explorer.setAudienceMode('tech');
           emit('openMiniappBridge');
+        },
+      },
+      {
+        id: 'cmd-sdk-manager',
+        title: 'Mở Quản lý SDK (Call & Mini App)',
+        subtitle: 'Theo dõi phiên bản, release, breaking changes SDK Call theo OS & Mini App',
+        keywords: 'quan ly sdk call miniapp version release changelog breaking',
+        badge: 'Tech',
+        icon: Package,
+        run: () => {
+          explorer.setAudienceMode('tech');
+          emit('openSdkManager', 'catalog');
+        },
+      },
+      {
+        id: 'cmd-sdk-matrix',
+        title: 'Mở Ma trận tương thích SDK',
+        subtitle: 'Đối chiếu phiên bản SDK Call, Host Bridge & Web SDK theo từng bản Host App',
+        keywords: 'ma tran tuong thich sdk compatibility matrix version ios android',
+        badge: 'Tech',
+        icon: Package,
+        run: () => {
+          explorer.setAudienceMode('tech');
+          emit('openSdkManager', 'matrix');
         },
       },
       {

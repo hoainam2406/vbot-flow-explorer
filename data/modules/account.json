@@ -296,29 +296,33 @@
         {
           "id": "prj-list-switch",
           "label": "Xem danh sách & Chuyển đổi Dự án",
-          "techLabel": "Chuyển Dự án (GET /api/project/Select + Reset Mini App & Cache)",
+          "techLabel": "Chuyển Dự án (GET /api/project/Select + Reset Mini App, User State & Cache)",
           "kind": "action",
           "audience": "all",
           "summary": {
-            "overview": "Chuyển qua lại giữa các Dự án doanh nghiệp đang tham gia; nếu dự án hoặc thành viên hết hạn sẽ chặn truy cập và yêu cầu chọn dự án khác.",
-            "tech": "Gọi GET /api/project/Select; iOS giải phóng VbMa.shared.logout() + phát Notifications.projectDidChange + reload RootVC; Android gọi MiniAppHelper.invalidateSession() + xóa sạch Realm cache + finishAffinity() khởi chạy lại MainActivity."
+            "overview": "Chuyển qua lại giữa các Dự án doanh nghiệp đang tham gia; nếu dự án hoặc thành viên hết hạn sẽ chặn truy cập và yêu cầu chọn dự án khác. Tự động reset và tải lại trạng thái làm việc theo dự án mới.",
+            "tech": "Gọi GET /api/project/Select; iOS giải phóng VbMa.shared.logout() + TokenManager.savePrjCode gọi VbUserStateHolder.shared.onProjectChanged(project.Code) + phát Notifications.projectDidChange + reload RootVC; Android gọi VbUserStateHolder.onProjectChanged() + MiniAppHelper.invalidateSession() + xóa sạch Realm cache + finishAffinity() khởi chạy lại MainActivity."
           },
           "techDetail": {
-            "platformDiffNote": "Android có bước MenuActivity kiểm tra GET api/project/getStatusProject (2/3/4 ép quay về ProjectActivity); khi chọn project khác nhau 2 HĐH đều dọn session Mini App và cache local.",
+            "platformDiffNote": "Android có bước MenuActivity kiểm tra GET api/project/getStatusProject (2/3/4 ép quay về ProjectActivity); khi chọn project khác nhau 2 HĐH đều dọn session Mini App, cache local và gọi VbUserStateHolder.onProjectChanged để tránh rò rỉ lý do/giờ hẹn giữa các dự án.",
             "apisOrEvents": [
               "GET /api/project/getAll",
               "GET /api/project/Select",
-              "GET api/project/getStatusProject (Android MenuActivity)"
+              "GET api/project/getStatusProject (Android MenuActivity)",
+              "GET /api/project/get-state (VbUserStateHolder.onProjectChanged)"
             ],
             "codeRefs": [
-              "VBot/Controller/NewController/ProjectAccount/qListProjectViewController.swift"
+              "VBot/Controller/NewController/ProjectAccount/qListProjectViewController.swift",
+              "VBot/Service/TokenManager.swift",
+              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "ProjectActivity kiểm tra project.status == 1 -> GET api/project/Select -> MiniAppHelper.invalidateSession() + xóa Realm (History/Permission/Hotline/Project/Member) + khởi chạy MainActivity.",
+                "summary": "ProjectActivity kiểm tra project.status == 1 -> GET api/project/Select -> VbUserStateHolder.onProjectChanged(newCode) + MiniAppHelper.invalidateSession() + xóa Realm (History/Permission/Hotline/Project/Member) + khởi chạy MainActivity.",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/project/ProjectActivity.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/MenuActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/MenuActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt"
                 ]
               }
             },
@@ -328,10 +332,14 @@
               "sameLogic": false,
               "sameOutcome": false,
               "needsFix": "consider",
-              "explanation": "Khi mở menu/chuyển dự án khác nhau, đều dọn session Mini App và cache; điểm lệch là Android chặn thêm getStatusProject ở MenuActivity (nếu mã 2/3/4 thì ép quay về danh sách dự án).",
+              "explanation": "Khi mở menu/chuyển dự án khác nhau, đều dọn session Mini App, cache và reset VbUserStateHolder theo dự án; điểm lệch là Android chặn thêm getStatusProject ở MenuActivity (nếu mã 2/3/4 thì ép quay về danh sách dự án).",
               "recommendation": "Cân nhắc bổ sung kiểm tra getStatusProject trên iOS nếu dự án bị khóa/hết hạn cần ép rời màn Menu ngay.",
               "fixTarget": "ios"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-09"
           },
           "relatedNodeIds": [
             "hotline-project"
@@ -1176,9 +1184,10 @@
             ],
             "byPlatform": {
               "android": {
-                "summary": "FirebaseService điều phối type 2,3,5,10,11,12; ShowNotificationActivity (warm) & SplashActivity -> MainActivity.checkNotificationType (cold) mở NotificationActivity, Chat, CallHistory, AddProjectMenuLeftActivity, Ticket, Hotline.",
+                "summary": "FirebaseService điều phối type 2,3,5,10,11,12; ShowNotificationActivity (warm) & SplashActivity -> MainActivity.checkNotificationType (cold) mở NotificationActivity, Chat, CallHistory, AddProjectMenuLeftActivity, Ticket, Hotline. Đã tắt thông báo kết quả gọi nền qua InAppTopIndicatorHelper (2026-12-01).",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/notification/ShowNotificationActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/notification/InAppTopIndicatorHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/splash/SplashActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/firebase/FirebaseService.kt"

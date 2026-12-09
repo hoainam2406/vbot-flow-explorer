@@ -5,12 +5,14 @@ import {
   ArrowLeftRight,
   Check,
   ChevronDown,
+  Compass,
   GitBranch,
   GitCompare,
   HelpCircle,
   Loader2,
   Moon,
   Network,
+  Package,
   Scale,
   Search,
   Settings,
@@ -25,6 +27,9 @@ import type { FlowBranchInfo, MergedFlowDataset } from '../data/schema';
 
 const props = defineProps<{
   miniAppStudioOpen?: boolean;
+  sdkManagerOpen?: boolean;
+  sdkWarningCount?: number;
+  codebaseNavigatorOpen?: boolean;
   parityPageOpen?: boolean;
   governancePageOpen?: boolean;
   availableBranches?: FlowBranchInfo[];
@@ -41,6 +46,10 @@ const emit = defineEmits<{
   openSettings: [];
   openMiniappBridge: [];
   closeMiniappBridge: [];
+  openSdkManager: [];
+  closeSdkManager: [];
+  openCodebaseNavigator: [];
+  closeCodebaseNavigator: [];
   openGovernance: [];
   closeGovernance: [];
   switchBranch: [branchId: string];
@@ -184,6 +193,9 @@ onBeforeUnmount(() => {
 const onBrandClick = () => {
   if (props.miniAppStudioOpen) {
     emit('closeMiniappBridge');
+  }
+  if (props.sdkManagerOpen) {
+    emit('closeSdkManager');
   }
   if (props.parityPageOpen) {
     emit('closeParity');
@@ -442,12 +454,18 @@ const onToggleTheme = () => {
         title="Sơ đồ luồng hệ thống"
         class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition"
         :class="
-          !props.miniAppStudioOpen && !props.parityPageOpen && !props.governancePageOpen
+          !props.miniAppStudioOpen &&
+          !props.sdkManagerOpen &&
+          !props.codebaseNavigatorOpen &&
+          !props.parityPageOpen &&
+          !props.governancePageOpen
             ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
             : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
         "
         @click="
           emit('closeMiniappBridge');
+          emit('closeSdkManager');
+          emit('closeCodebaseNavigator');
           emit('closeParity');
           emit('closeGovernance');
         "
@@ -488,12 +506,53 @@ const onToggleTheme = () => {
             ? 'bg-cyan-600 text-white shadow-xs dark:bg-cyan-500/25 dark:text-cyan-300 dark:ring-1 dark:ring-cyan-500/40'
             : 'text-cyan-800 hover:text-cyan-950 dark:text-cyan-300 dark:hover:text-cyan-200'
         "
-        title="Trình chạy thử luồng giao tiếp, tra cứu hàm @vbotma/sdk và danh mục 42 Mini App"
+        title="Trình chạy thử luồng giao tiếp cầu nối Mini App và danh mục 42 Mini App"
         @click="emit('openMiniappBridge')"
       >
         <ArrowLeftRight class="h-3.5 w-3.5 shrink-0" />
         <span class="hidden md:inline xl:hidden">Mini App</span>
         <span class="hidden xl:inline">Mini App Studio</span>
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition"
+        :class="
+          props.sdkManagerOpen
+            ? 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500/25 dark:text-emerald-300 dark:ring-1 dark:ring-emerald-500/40'
+            : 'text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-emerald-200'
+        "
+        title="Quản lý phiên bản, release, breaking changes và ma trận tương thích SDK"
+        @click="emit('openSdkManager')"
+      >
+        <Package class="h-3.5 w-3.5 shrink-0" />
+        <span class="hidden md:inline xl:hidden">SDK</span>
+        <span class="hidden xl:inline">Quản lý SDK</span>
+        <span
+          v-if="(props.sdkWarningCount ?? 0) > 0"
+          class="rounded-full px-1.5 py-0 font-mono text-[10px] font-bold"
+          :class="
+            props.sdkManagerOpen
+              ? 'bg-white/25 text-white dark:bg-slate-950/20 dark:text-emerald-200'
+              : 'bg-amber-200/90 text-amber-950 dark:bg-amber-500/25 dark:text-amber-200'
+          "
+        >
+          {{ props.sdkWarningCount }}
+        </span>
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition"
+        :class="
+          props.codebaseNavigatorOpen
+            ? 'bg-violet-600 text-white shadow-xs dark:bg-violet-500/30 dark:text-violet-200 dark:ring-1 dark:ring-violet-400/40'
+            : 'text-violet-700 hover:text-violet-950 dark:text-violet-300 dark:hover:text-violet-200'
+        "
+        title="Quản lý chặt chẽ Source Code (Layer → File → Class/Hàm) và Dẫn đường Tác vụ"
+        @click="emit('openCodebaseNavigator')"
+      >
+        <Compass class="h-3.5 w-3.5 shrink-0" />
+        <span class="hidden md:inline xl:hidden">Source</span>
+        <span class="hidden xl:inline">Source Map</span>
       </button>
       <button
         type="button"

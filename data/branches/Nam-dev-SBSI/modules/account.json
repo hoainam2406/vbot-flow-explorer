@@ -1182,9 +1182,10 @@
             ],
             "byPlatform": {
               "android": {
-                "summary": "FirebaseService điều phối type 2,3,5,10,11,12; ShowNotificationActivity (warm) & SplashActivity -> MainActivity.checkNotificationType (cold) mở NotificationActivity, Chat, CallHistory, AddProjectMenuLeftActivity, Ticket, Hotline.",
+                "summary": "FirebaseService điều phối type 2,3,5,10,11,12; ShowNotificationActivity (warm) & SplashActivity -> MainActivity.checkNotificationType (cold) mở NotificationActivity, Chat, CallHistory, AddProjectMenuLeftActivity, Ticket, Hotline. Đã tắt thông báo kết quả gọi nền qua InAppTopIndicatorHelper (2026-12-01).",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/notification/ShowNotificationActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/notification/InAppTopIndicatorHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/splash/SplashActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/firebase/FirebaseService.kt"

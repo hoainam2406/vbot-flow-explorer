@@ -80,23 +80,25 @@
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Gọi ra từ bàn phím số, danh bạ hoặc từ Mini App khách hàng; cho phép chọn đầu số Hotline hiển thị với người nghe.",
-            "tech": "iOS qua VPMAppService+CallOut / PrepareCallViewController / TelephoneSDK (PJSIP); Android qua UtilsKotlin.createCall -> CreateCallActivity -> ChooseHotlineCallBottomSheet -> VBotPhone.startOutgoingCall (PJSIP)."
+            "overview": "Gọi ra từ bàn phím số, danh bạ hoặc từ Mini App khách hàng; tự phân giải số máy lẻ thành viên/nhóm, chặn tự gọi chính mình và cho phép chọn đầu số Hotline hiển thị với người nghe.",
+            "tech": "iOS qua DialPadCallResolver + VPMAppService+CallOut / PrepareCallViewController / TelephoneSDK (PJSIP); Android qua DialPadCallResolver + NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity -> ChooseHotlineCallBottomSheet -> VBotPhone.startOutgoingCall (PJSIP). Cả 2 HĐH đều chuẩn hóa/làm sạch chuỗi SIP trước khi quay số."
           },
           "techDetail": {
-            "platformDiffNote": "Cả iOS (PrepareCallViewController) và Android đều ghép chuỗi SIP dạng \"$hotline*$idProject*$phone\" hoặc \"$idProject*$phone\". Khác biệt ở tên hiển thị: iOS lưu suppliedCallerName cho mọi nguồn (Mini App, Danh bạ, Autodial); Android chỉ gán CallModel.miniAppDisplayName cho Mini App & Autodial — gọi từ Danh bạ / Dialpad vẫn tra lại tên theo CRM > SQLite > Phone.",
+            "platformDiffNote": "Cả iOS (DialPadCallResolver.swift) và Android (DialPadCallResolver.kt) đã đồng bộ giải mã số máy lẻ thành viên/nhóm, chặn gọi cho chính mình (SelfMember), sửa lag tìm kiếm bàn phím và làm sạch target SIP trước khi gọi. Khác biệt còn lại ở tên hiển thị: iOS lưu suppliedCallerName cho mọi nguồn, Android chỉ gán CallModel.miniAppDisplayName cho Mini App & Autodial.",
             "codeRefs": [
+              "VBot/Controller/NewController/CallVC/MainDialPad/DialPadCallResolver.swift",
               "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallOut.swift",
               "VBot/Controller/NewController/CallVC/PrepareCallViewController.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity kiểm tra quyền RECORD_AUDIO, chọn Hotline qua ChooseHotlineCallBottomSheet và khởi tạo phiên gọi PJSIP với chuỗi \"$hotline*$idProject*$phone\".",
+                "summary": "DialPadCallResolver + NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity kiểm tra quyền RECORD_AUDIO, chọn Hotline qua ChooseHotlineCallBottomSheet và khởi tạo phiên gọi PJSIP với chuỗi \"$hotline*$idProject*$phone\".",
                 "apisOrEvents": [
                   "GET api/Hotline/getAllForCallByProject",
                   "VBotPhone.startOutgoingCall (PJSIP INVITE)"
                 ],
                 "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/DialPadCallResolver.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/NumberPadActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UtilsKotlin.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/CreateCallActivity.kt",
@@ -856,7 +858,7 @@
           "audience": "all",
           "summary": {
             "overview": "Người dùng bấm số trên bàn phím, chọn một liên hệ trong danh bạ hoặc bấm nút Gọi trực tiếp từ Mini App CRM/Khách hàng.",
-            "tech": "Điểm vào từ qMainDiaPadViewController hoặc Bridge make_call -> VPMAppService.executeMakeCall; kiểm tra chặn mở trùng nếu VPMCallData.controller đang tồn tại."
+            "tech": "Điểm vào từ DialPadCallResolver + qMainDiaPadViewController (chặn tự gọi chính mình, giải mã số máy lẻ) hoặc Bridge make_call -> VPMAppService.executeMakeCall; kiểm tra chặn mở trùng nếu VPMCallData.controller đang tồn tại."
           },
           "media": [
             {
@@ -876,6 +878,7 @@
               "typeCall"
             ],
             "codeRefs": [
+              "VBot/Controller/NewController/CallVC/MainDialPad/DialPadCallResolver.swift",
               "VBot/Controller/NewController/CallVC/MainDialPad/qMainDiaPadViewController.swift",
               "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallOut.swift",
               "VBot/Service/MiniAppService.swift"
@@ -892,6 +895,7 @@
                   "CallModel.miniAppDisplayName chỉ gán khi gọi từ Mini App hoặc Autodial, không gán khi bấm từ Dialpad / Danh bạ native"
                 ],
                 "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/DialPadCallResolver.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/NumberPadActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UtilsKotlin.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
@@ -1132,7 +1136,7 @@
           "techDetail": {
             "platformDiffNote": "Cả iOS và Android chỉ cho chuyển tiếp khi cuộc gọi đã ACTIVE; iOS dùng ChildCallSelectMemberVC (kèm ContactV2Repository & ContactV2AdvancedFilterBottomSheet) / CCallOutDialForwardVC / ConfirmAskForwardVC; Android dùng CallForwardBottomSheet làm sheet chính, TransferCallBottomSheet chỉ hiện 2 lựa chọn khi chọn Thành viên.",
             "edgeCases": [
-              "ChildCallSelectMemberViewController sử dụng ContactV2Repository và ContactV2AdvancedFilterBottomSheet cho tab Danh bạ V2 (TelemetryManager.shouldShowContactForward hiện có 0 caller trên Nam-dev)"
+              "ChildCallSelectMemberViewController và CallForwardBottomSheet đều áp dụng cổng whitelist Remote Config để bật/tắt tab Danh bạ chuyển tiếp V2 (39ed6fb / 4080f2a)"
             ],
             "codeRefs": [
               "VBot/Controller/CallVC/MainCallVC/CallOut/ConfirmAskForwardViewController.swift",

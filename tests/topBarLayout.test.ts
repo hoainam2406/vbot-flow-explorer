@@ -53,6 +53,7 @@ const sampleGitStatus: LocalGitStatusResult = {
 function mountTopBar(options?: {
   audienceMode?: 'overview' | 'tech';
   localGitStatus?: LocalGitStatusResult | null;
+  sdkWarningCount?: number;
 }) {
   const explorer = createFlowExplorerState(minimalDataset, true);
   explorer.setAudienceMode(options?.audienceMode ?? 'tech');
@@ -62,6 +63,7 @@ function mountTopBar(options?: {
       availableBranches,
       activeBranchId: 'Nam-dev-SBSI',
       localGitStatus: options?.localGitStatus ?? sampleGitStatus,
+      sdkWarningCount: options?.sdkWarningCount ?? 0,
     },
     global: {
       provide: {
@@ -76,8 +78,8 @@ describe('TopBar single-row reorganized layout', () => {
     window.localStorage.clear();
   });
 
-  it('renders all 4 Workspace tabs with parity count and emits openParity', async () => {
-    const wrapper = mountTopBar({ audienceMode: 'tech' });
+  it('renders all 5 Workspace tabs with parity count & sdk warning badge and emits events', async () => {
+    const wrapper = mountTopBar({ audienceMode: 'tech', sdkWarningCount: 2 });
     await flushPromises();
 
     const workspaceGroup = wrapper.get('[data-tour="topbar-workspaces"]');
@@ -85,6 +87,8 @@ describe('TopBar single-row reorganized layout', () => {
     expect(text).toContain('Sơ đồ luồng');
     expect(text).toContain('Chênh lệch');
     expect(text).toContain('Mini App Studio');
+    expect(text).toContain('Quản lý SDK');
+    expect(text).toContain('Source Map');
     expect(text).toContain('Dev Tools');
 
     const parityBtn = workspaceGroup
@@ -97,6 +101,21 @@ describe('TopBar single-row reorganized layout', () => {
 
     await parityBtn!.trigger('click');
     expect(wrapper.emitted('openParity')).toHaveLength(1);
+
+    const sdkBtn = workspaceGroup
+      .findAll('button')
+      .find((btn) => btn.text().includes('Quản lý SDK'));
+    expect(sdkBtn).toBeDefined();
+    expect(sdkBtn!.text()).toContain('2');
+    await sdkBtn!.trigger('click');
+    expect(wrapper.emitted('openSdkManager')).toHaveLength(1);
+
+    const sourceBtn = workspaceGroup
+      .findAll('button')
+      .find((btn) => btn.text().includes('Source Map'));
+    expect(sourceBtn).toBeDefined();
+    await sourceBtn!.trigger('click');
+    expect(wrapper.emitted('openCodebaseNavigator')).toHaveLength(1);
   });
 
   it('merges Local Git dirty badge & mismatch details into the branch dropdown', async () => {

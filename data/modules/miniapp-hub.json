@@ -116,44 +116,66 @@
         },
         {
           "id": "agent-status-capsule",
-          "label": "Thanh trạng thái trực & Thiết bị nhận gọi",
-          "techLabel": "Thanh trạng thái Agent & Thiết bị nhận gọi",
+          "label": "Thanh trạng thái trực, Lý do theo Dự án & Thiết bị nhận gọi",
+          "techLabel": "Project User State (VbM-832 / VbC-644), Mẫu lý do, Hẹn giờ & Thiết bị nhận gọi",
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Thanh trạng thái nổi ngay trên đầu tab Tính năng cho biết nhân viên đang Sẵn sàng hay Bận/Vắng mặt và thiết bị nào đang tiếp nhận cuộc gọi đến.",
-            "tech": "FeatureConsoleCapsuleView / llConsoleQuickBar mở UserStatusAndDeviceBottomSheet để chỉnh State (Online=1, Absent=5, DND=6) và DeviceInbound (Desktop-RTC, Website-RTC, App), đồng bộ realtime qua WebSocket UPDATE_STATE & SETUP_DEVICE_INBOUND."
+            "overview": "Thanh trạng thái nổi trên tab Tính năng (và mục Tài khoản) cho biết nhân viên đang Trực tuyến, Vắng mặt hay Không làm phiền kèm lý do, giờ tự bật lại Trực tuyến và thiết bị đang đổ chuông; trưởng nhóm có thể quản lý sẵn danh sách mẫu lý do cho dự án.",
+            "tech": "Đã merge Project User State từ Nam-dev-SBSI vào Nam-dev (VbM-832 / VbC-644): nâng cấp VbUserStateHolder theo phạm vi project_code, đồng bộ qua GET api/project/get-state (fallback SIP thuần về getStateBySip/getState), 5 API mẫu lý do /api/project-user-state-temp/*, gửi WebSocket vbot.state (temp_id, name, description, duration_minute 0..43200) đợi ACK 10s, CustomUserStateConfigStore / 1-click note, đếm ngược <1m, Auto-Resume (ServerTimeUtils +7h) và setDeviceInbound."
           },
           "techDetail": {
-            "platformDiffNote": "1) Fetch trạng thái ban đầu: iOS gọi GET /api/User/getStateBySip?sip=..., còn Android gọi GET api/User/getState?uid=... (dù ViewModel đặt tên getStateBySip). 2) Điểm mở: iOS ẩn 2 dòng trạng thái/thiết bị trong AccountProjectVC (fix cứng 2 row) nên chỉ mở từ FeatureConsoleCapsuleView; Android mở được từ cả FeatureFragment lẫn MenuActivity.",
+            "platformDiffNote": "Toàn bộ luồng Project User State (VbM-832 / VbC-644) gồm 6 API, tự động refresh token & retry HTTP 401 (ProjectUserStateRepository.executeWithRetry trên iOS vs OkHttp TokenAuthenticator gắn chung trên Android), CustomUserStateConfigStore, validate name (1..255) & description (0..500), hiển thị gọn chỉ tên lý do (name) trên thanh Capsule/Tài khoản và mở sheet từ cả Tab Tính năng lẫn Màn Tài khoản đã đồng bộ trên cả 2 HĐH.",
             "apisOrEvents": [
-              "GET /api/User/getStateBySip (iOS) / GET api/User/getState (Android)",
-              "POST /api/User/setDeviceInbound",
-              "WebSocket UPDATE_STATE & SETUP_DEVICE_INBOUND"
+              "GET api/project/get-state (uid, project_code)",
+              "GET /api/project-user-state-temp/get-all & count-all & detail",
+              "POST /api/project-user-state-temp/setup & delete (Admin / Trưởng nhóm)",
+              "WebSocket vbot.state (id, state, project_code, uid, temp_id, name, description, duration_minute)",
+              "WebSocket UPDATE_STATE (lọc project_code, bảo toàn trường khuyết) & SETUP_DEVICE_INBOUND",
+              "POST /api/User/setDeviceInbound & Fallback SIP thuần (getStateBySip / getState)"
             ],
             "codeRefs": [
               "VBot/Controller/NewController/Features/V2/FeatureConsoleCapsuleView.swift",
               "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
+              "VBot/Controller/NewController/ProjectAccount/StateReasonManageBottomSheetViewController.swift",
               "VBot/Service/VbUserStateHolder.swift",
+              "VBot/Service/ProjectUserStateRepository.swift",
+              "VBot/Model/ProjectUserStateModels.swift",
+              "VBot/Utils/Helper/StateReasonUiHelper.swift",
+              "VBot/Utils/Helper/ServerTimeUtils.swift",
               "VBot/Service/VbDeviceInboundHolder.swift"
             ],
             "byPlatform": {
               "ios": {
-                "summary": "FeatureConsoleCapsuleView mở UserStatusAndDeviceBottomSheetViewController, gọi Telephone.sendUserStateSocket & POST /api/User/setDeviceInbound (optimistic + rollback), khử echo 4s trên VbUserStateHolder / VbDeviceInboundHolder.",
+                "summary": "FeatureConsoleCapsuleView + AccountProjectViewController (UserProfileCell) mở UserStatusAndDeviceBottomSheetViewController -> StateReasonManageBottomSheetViewController; VbUserStateHolder (ACK 10s, Auto-Resume, reconnect remaining minutes) + ProjectUserStateRepository (retry 401 cả 6 API) + StateReasonUiHelper + ServerTimeUtils (+7h).",
                 "codeRefs": [
                   "VBot/Controller/NewController/Features/V2/FeatureConsoleCapsuleView.swift",
+                  "VBot/Controller/NewController/ProjectAccount/AccountProjectViewController.swift",
+                  "VBot/Controller/NewController/ProjectAccount/Cells/UserProfileCell.swift",
                   "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
+                  "VBot/Controller/NewController/ProjectAccount/StateReasonManageBottomSheetViewController.swift",
                   "VBot/Service/VbUserStateHolder.swift",
-                  "VBot/Service/VbDeviceInboundHolder.swift"
+                  "VBot/Service/ProjectUserStateRepository.swift",
+                  "VBot/Utils/Helper/StateReasonUiHelper.swift",
+                  "VBot/Utils/Helper/ServerTimeUtils.swift"
                 ]
               },
               "android": {
-                "summary": "Quick bar (llConsoleQuickBar) trong FeatureFragment + MenuActivity mở UserStatusAndDeviceBS; đổi state qua VBotPhone.setStateApp, đổi thiết bị qua SetDeviceInboundViewModel (lưu Realm InforUser.deviceInbounds + rollback khi lỗi); VbUserStateHolder dedup 3s / echo 4s.",
+                "summary": "FeatureFragment (llConsoleQuickBar) + MenuActivity + NewAccountFragment mở UserStatusAndDeviceBS -> StateReasonManageBS (StateReasonManageAdapter); VbUserStateHolder + CustomUserStateConfigStore + UserStatusDeviceSyncManager + ProjectUserStateRepository + TokenAuthenticator + GetStateViewModel + StateReasonUiHelper + ServerTimeUtils (+7h).",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/feature/FeatureFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/account/NewAccountFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/MenuActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/UserStatusAndDeviceBS.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonManageBS.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/repository/ProjectUserStateRepository.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/TokenAuthenticator.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/GetStateViewModel.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CustomUserStateConfigStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusDeviceSyncManager.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbDeviceInboundHolder.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonUiHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ServerTimeUtils.kt"
                 ]
               }
             },
@@ -161,42 +183,55 @@
               "code": "HUB-19",
               "verdict": "logic_diff",
               "sameLogic": false,
-              "sameOutcome": false,
-              "needsFix": "consider",
-              "explanation": "Khác API lấy trạng thái ban đầu (iOS gọi getStateBySip?sip=..., Android gọi getState?uid=...) và khác điểm mở UI (iOS chỉ mở ở Capsule trang Tính năng, Android mở thêm được từ MenuActivity).",
-              "recommendation": "Cần đối chiếu với Backend xác nhận nên thống nhất gọi theo uid hay sip, và xem iOS có cần mở khóa dòng trạng thái trong Menu Tài khoản/Dự án không.",
-              "fixTarget": "tbd"
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Đã merge đầy đủ Project User State (VbM-832 / VbC-644) từ Nam-dev-SBSI sang Nam-dev trên cả iOS & Android (6 API, retry HTTP 401, WebSocket vbot.state + ACK 10s, CustomUserStateConfigStore, ServerTimeUtils +7h, Auto-Resume); chỉ còn khác biệt nhỏ ở nhánh fallback SIP thuần không gắn project_code.",
+              "recommendation": "Không cần sửa cho luồng Project User State (VbM-832 / VbC-644).",
+              "fixTarget": "none"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-09"
           }
         },
         {
           "id": "global-search",
           "label": "Tìm kiếm toàn cục & Gọi nhanh",
-          "techLabel": "Tìm kiếm toàn cục (iOS 2 tab vs Android 6 tab + Quét QR)",
+          "techLabel": "Tìm kiếm toàn cục (CRM API Khách hàng + Tab Thành viên trên cả iOS & Android)",
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Bấm kính lúp trên thanh tiêu đề để tìm nhanh khách hàng, người dùng VBot, liên hệ hoặc lịch sử gần đây và bấm gọi ngay tại chỗ.",
-            "tech": "iOS qSearchViewController tìm trên 2 tab (Khách hàng & Người dùng VBot); Android SearchAllFullActivity tìm trên 6 tab (Người dùng, Thành viên, Danh bạ, Gần đây, Tin nhắn, Ticket) và kèm nút quét QR."
+            "overview": "Bấm kính lúp trên thanh tiêu đề để tìm nhanh khách hàng CRM, thành viên nội bộ, người dùng VBot hoặc lịch sử gần đây và bấm gọi ngay tại chỗ.",
+            "tech": "Đã nâng cấp đồng bộ trên Nam-dev (2026-12-09): cả iOS (GlobalSearchHelper + SearchCustomerViewController dùng APIService+MiniCRM + SearchMemberViewController + SearchUserViewController) và Android (GlobalSearchHelper + SearchAllFullActivity + SearchCustomerFragment/SearchCustomerCrmViewModel + SearchMemberFragment) đều tìm khách hàng qua CRM API và bổ sung tab Thành viên."
           },
           "techDetail": {
-            "platformDiffNote": "iOS qSearchViewController chỉ gắn 2 tab hoạt động (SearchCustomerVC & SearchUserVC; qTaskVC là stub rỗng) trên mọi tab; Android ẩn icon kính lúp khi đang ở Tab 3 (UserContactsFragment), mở SearchAllFullActivity với 6 tab + danh sách gọi gần đây khi ô tìm rỗng.",
+            "platformDiffNote": "Cả 2 HĐH đều đã chuyển tìm Khách hàng sang CRM API (SearchCustomerViewController / SearchCustomerFragment + SearchCustomerCrmViewModel) và dùng GlobalSearchHelper + tab Thành viên (SearchMemberViewController / SearchMemberFragment). Android giữ thêm các tab Danh bạ, Gần đây, Tin nhắn, Ticket và ẩn icon kính lúp khi đứng ở Tab 3.",
             "apisOrEvents": [
-              "GET /api/customer/getAll (iOS SearchCustomerVC)",
-              "GET /api/User/getUserInfo (iOS SearchUserVC)",
-              "GET api/User/SearchUser & GET api/Contact/getAll & GET api/ticketV2/getAll (Android)"
+              "CRM API Customer Search (APIService+MiniCRM / CustomerApiService + CrmFieldCache)",
+              "GET /api/User/getUserInfo (iOS SearchUserVC) & GET api/User/SearchUser (Android)",
+              "GET api/Contact/getAll & GET api/ticketV2/getAll (Android)"
             ],
             "codeRefs": [
               "VBot/Controller/NewController/Search/qSearchViewController.swift",
+              "VBot/Controller/NewController/Search/GlobalSearchHelper.swift",
               "VBot/Controller/NewController/Search/SearchCustomerViewController.swift",
-              "VBot/Controller/NewController/Search/SearchUserViewController.swift"
+              "VBot/Controller/NewController/Search/SearchMemberViewController.swift",
+              "VBot/Controller/NewController/Search/SearchUserViewController.swift",
+              "VBot/Service/API/Endpoints/APIService+MiniCRM.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "MainActivity.ivSearch (ẩn tại TAB_USER_CONTACTS = 3) mở SearchAllFullActivity với 6 tab (SearchVBotAccountFragment, SearchMemberFragment, SearchPhoneBookFragment, SearchRecentlyFragment, SearchMessageFragment, SearchTaskFragment) + quét QR.",
+                "summary": "MainActivity.ivSearch (ẩn tại TAB_USER_CONTACTS = 3) mở SearchAllFullActivity + GlobalSearchHelper với tab Khách hàng CRM (SearchCustomerFragment + SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache), Thành viên (SearchMemberFragment), Tài khoản VBot, Danh bạ, Gần đây, Tin nhắn, Ticket.",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchAllFullActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/GlobalSearchHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchCustomerFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/SearchCustomerCrmViewModel.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CustomerApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CrmFieldCache.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchVBotAccountFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchPhoneBookFragment.kt"
                 ]
@@ -208,10 +243,14 @@
               "sameLogic": false,
               "sameOutcome": false,
               "needsFix": "consider",
-              "explanation": "iOS qSearchViewController chỉ có 2 tab chạy được (tab Task bị rỗng) và luôn hiện trên mọi tab; Android có 6 tab đầy đủ + danh sách gợi ý khi rỗng nhưng lại ẩn icon kính lúp khi đang đứng ở Tab 3.",
-              "recommendation": "Cân nhắc với PO: mở rộng tab tìm kiếm cho iOS (hoặc bỏ tab stub qTaskVC) và thống nhất có hiện icon Tìm kiếm ở Tab 3 hay không.",
+              "explanation": "Khách hàng CRM API + Tab Thành viên (GlobalSearchHelper) đã đồng bộ giữa iOS và Android; Android vẫn có thêm các tab Danh bạ, Gần đây, Tin nhắn, Ticket và quy tắc ẩn icon kính lúp ở Tab 3.",
+              "recommendation": "Tiếp tục giữ đồng bộ GlobalSearchHelper / CRM Field Cache; cân nhắc với PO về việc thống nhất hiển thị icon tìm kiếm ở Tab 3.",
               "fixTarget": "both"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-09"
           },
           "relatedNodeIds": [
             "qr-code-hub"
@@ -1888,29 +1927,41 @@
         },
         {
           "id": "gs-results",
-          "label": "Hiển thị kết quả theo nhóm Khách hàng, Người dùng & Dữ liệu",
-          "techLabel": "Kết quả tìm: iOS 2 tab vs Android 6 tab (User/Member/Contact/Recent/Msg/Ticket)",
+          "label": "Hiển thị kết quả theo nhóm Khách hàng CRM, Thành viên & Dữ liệu",
+          "techLabel": "Kết quả tìm: CRM API Khách hàng + Tab Thành viên (GlobalSearchHelper iOS & Android)",
           "kind": "process",
           "audience": "all",
           "summary": {
-            "overview": "Phân nhóm kết quả tìm kiếm rõ ràng theo Khách hàng, Người dùng VBot (và Thành viên, Danh bạ, Lịch sử, Tin nhắn, Công việc trên Android).",
-            "tech": "iOS broadcast Notifications.searchNoti tới 2 controller (SearchCustomerVC dùng GET /api/customer/getAll & SearchUserVC dùng GET /api/User/getUserInfo); Android chạy đồng loạt 6 fragment."
+            "overview": "Phân nhóm kết quả tìm kiếm rõ ràng theo Khách hàng (dữ liệu CRM), Thành viên dự án, Người dùng VBot (và Danh bạ, Lịch sử, Tin nhắn, Công việc trên Android).",
+            "tech": "iOS dùng GlobalSearchHelper + SearchCustomerViewController (APIService+MiniCRM) + SearchMemberViewController + SearchUserViewController; Android dùng GlobalSearchHelper + SearchCustomerFragment (SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache) + SearchMemberFragment + các tab mở rộng."
           },
           "techDetail": {
             "codeRefs": [
+              "VBot/Controller/NewController/Search/GlobalSearchHelper.swift",
               "VBot/Controller/NewController/Search/SearchCustomerViewController.swift",
-              "VBot/Controller/NewController/Search/SearchUserViewController.swift"
+              "VBot/Controller/NewController/Search/SearchMemberViewController.swift",
+              "VBot/Controller/NewController/Search/SearchUserViewController.swift",
+              "VBot/Service/API/Endpoints/APIService+MiniCRM.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "SearchAllFullActivity chạy 6 fragment: SearchVBotAccount (User/SearchUser), SearchMember (local), SearchPhoneBook (Contact/getAll), SearchRecently (Realm), SearchMessage (Realm) & SearchTask (ticketV2/getAll).",
+                "summary": "SearchAllFullActivity + GlobalSearchHelper chạy SearchCustomerFragment (SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache), SearchMemberFragment, SearchVBotAccountFragment, SearchPhoneBookFragment, SearchRecently, SearchMessage & SearchTask.",
                 "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/GlobalSearchHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchCustomerFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/SearchCustomerCrmViewModel.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CustomerApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/CrmFieldCache.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchVBotAccountFragment.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchPhoneBookFragment.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchPhoneBookFragment.kt"
                 ]
               }
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-09"
           }
         },
         {
@@ -1955,7 +2006,7 @@
       ]
     },
     "agent-status-capsule": {
-      "title": "Luồng Trạng thái Agent & Thiết bị nhận cuộc gọi",
+      "title": "Luồng Trạng thái Agent theo Dự án (VbM-832 / VbC-644), Mẫu lý do & Thiết bị nhận gọi",
       "layoutHint": "flow",
       "direction": "LR",
       "entryNodeIds": [
@@ -1964,52 +2015,238 @@
       "nodes": [
         {
           "id": "as-open-sheet",
-          "label": "Chạm thanh trạng thái để mở bảng thiết lập nhanh",
-          "techLabel": "Mở bảng gộp UserStatusAndDeviceBottomSheet / UserStatusAndDeviceBS",
+          "label": "Mở bảng Trạng thái & Đồng bộ dữ liệu Dự án",
+          "techLabel": "UserStatusAndDeviceBS & GET api/project/get-state + /api/project-user-state-temp/get-all",
           "kind": "action",
           "audience": "all",
           "summary": {
-            "overview": "Chạm vào thanh trạng thái ngay đầu tab Tính năng (hoặc trong menu bên trái trên Android) để chỉnh trạng thái trực và thiết bị đổ chuông.",
-            "tech": "Hiển thị bảng gộp UserStatusAndDeviceBottomSheetViewController (iOS) / UserStatusAndDeviceBS (Android) gồm 2 phần: Trạng thái Agent và Thiết bị nhận cuộc gọi."
+            "overview": "Chạm vào thanh trạng thái ở đầu tab Tính năng hoặc trong màn Tài khoản/Menu để mở bảng cài đặt; hệ thống tự đồng bộ ngầm trạng thái mới nhất của bạn trong dự án và nạp sẵn danh sách chip mẫu lý do.",
+            "tech": "Hiển thị ngay cache VbUserStateHolder.projectState và banner lý do đang áp dụng (Active Reason Banner nếu đang ở state 5/6), đồng thời gọi ngầm GET api/project/get-state (emitEvent=false, không bắn Toast) và GET api/project-user-state-temp/get-all (size=50) qua ProjectUserStateRepository. Trên iOS mở được từ cả FeatureConsoleCapsuleView lẫn UserProfileCell / AccountProjectVC."
           },
           "techDetail": {
+            "platformDiffNote": "Cả iOS (FeatureConsoleCapsuleView + AccountProjectVC/UserProfileCell) và Android (FeatureFragment + MenuActivity + NewAccountFragment) đều mở được bảng UserStatusAndDevice, hiển thị ngay cache cục bộ rồi tải ngầm get-state và chip mẫu temp/get-all (kèm CustomUserStateConfigStore).",
+            "apisOrEvents": [
+              "GET api/project/get-state (uid, project_code) — sync ngầm emitEvent = false",
+              "GET api/project-user-state-temp/get-all (uid, project_code, key_search, page=1, size=50)"
+            ],
             "codeRefs": [
               "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
-              "VBot/Controller/NewController/Features/V2/FeatureConsoleCapsuleView.swift"
+              "VBot/Controller/NewController/Features/V2/FeatureConsoleCapsuleView.swift",
+              "VBot/Controller/NewController/ProjectAccount/AccountProjectViewController.swift",
+              "VBot/Controller/NewController/ProjectAccount/Cells/UserProfileCell.swift",
+              "VBot/Service/ProjectUserStateRepository.swift"
             ],
             "byPlatform": {
-              "android": {
-                "summary": "UserStatusAndDeviceBS mở từ llConsoleQuickBar (FeatureFragment) hoặc llStatusApp/llDeviceInbound (MenuActivity).",
+              "ios": {
+                "summary": "Mở UserStatusAndDeviceBottomSheetViewController từ FeatureConsoleCapsuleView hoặc AccountProjectVC (UserProfileCell & dòng Trạng thái); đồng bộ ngầm get-state + nạp chip qua ProjectUserStateRepository.",
                 "codeRefs": [
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/UserStatusAndDeviceBS.kt"
+                  "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
+                  "VBot/Controller/NewController/Features/V2/FeatureConsoleCapsuleView.swift",
+                  "VBot/Controller/NewController/ProjectAccount/AccountProjectViewController.swift",
+                  "VBot/Controller/NewController/ProjectAccount/Cells/UserProfileCell.swift",
+                  "VBot/Service/ProjectUserStateRepository.swift"
+                ]
+              },
+              "android": {
+                "summary": "UserStatusAndDeviceBS mở từ llConsoleQuickBar (FeatureFragment), NewAccountFragment hoặc MenuActivity; gọi GetStateViewModel / UserStatusDeviceSyncManager và ProjectUserStateRepository.getAllReasons(size = 50) + CustomUserStateConfigStore.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/UserStatusAndDeviceBS.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/feature/FeatureFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/account/NewAccountFragment.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/MenuActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/repository/ProjectUserStateRepository.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CustomUserStateConfigStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusDeviceSyncManager.kt"
                 ]
               }
+            },
+            "parityAssessment": {
+              "code": "HUB-22",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "fixTarget": "none",
+              "explanation": "Cả iOS (FeatureConsoleCapsuleView + AccountProjectVC/UserProfileCell) và Android (FeatureFragment + MenuActivity + NewAccountFragment) đều mở được bảng UserStatusAndDevice, hiển thị ngay cache cục bộ và gọi ngầm GET api/project/get-state + GET api/project-user-state-temp/get-all.",
+              "recommendation": "Không cần sửa — luồng mở bảng và nạp dữ liệu nền đã đồng bộ trên cả 2 HĐH."
             }
           }
         },
         {
           "id": "as-set-status",
-          "label": "Chọn trạng thái trực (Trực tuyến / Vắng mặt / Không làm phiền)",
-          "techLabel": "Đổi Agent State (1=Online / 5=Absent / 6=DND) qua Socket (sendUserStateSocket vs setStateApp)",
+          "label": "Chọn trạng thái (Trực tuyến / Vắng mặt / Không làm phiền) kèm Lý do & Hẹn giờ",
+          "techLabel": "Inline Form (temp_id, name, description, 0..43200p) → vbot.state + ACK 10s",
           "kind": "action",
           "audience": "all",
           "summary": {
-            "overview": "Chọn 1 trong 3 trạng thái chủ động: Trực tuyến (sẵn sàng nhận cuộc gọi), Vắng mặt hoặc Không làm phiền (tạm ngưng đổ chuông).",
-            "tech": "Ngoài 3 trạng thái hiển thị thụ động (Offline=2, Trong cuộc gọi=3, Đăng xuất=4), nhân viên chọn Online(1) / Absent(5) / DND(6) để gửi qua TelephoneSDK Socket."
+            "overview": "Chọn Trực tuyến để bật sẵn sàng ngay, hoặc chọn Vắng mặt / Không làm phiền để mở khung nhập lý do (chọn nhanh 1-click từ mẫu hoặc tự gõ, thêm ghi chú/mô tả tùy chọn) và hẹn giờ tự bật lại Trực tuyến (kèm đếm ngược <1m).",
+            "tech": "Chọn state 1 gửi ngay qua socket; chọn state 5/6 mở Inline Form (KHÔNG gửi socket ngay): validate name (1..255), description tùy chọn (0..500), duration_minute (0..43200); hỗ trợ 1-click note UX, đồng bộ màu/icon chuẩn Web và đếm ngược <1m. Gửi WebSocket method='vbot.state' và đợi PendingStateAck (timeout 10s)."
           },
           "techDetail": {
+            "platformDiffNote": "Hai HĐH đồng bộ 100% quy tắc validate (name 1..255, description 0..500, duration 0..43200), đồng bộ màu/icon Web, 1-click note UX, cơ chế xóa temp_id khi sửa text khác mẫu và đợi ACK 10s.",
+            "apisOrEvents": [
+              "WebSocket method = 'vbot.state' ({ id, method, state, project_code, uid, temp_id?, name?, description?, duration_minute })",
+              "PendingStateAck timeout 10_000ms (giải quyết bởi ACK vbot.state hoặc broadcast UPDATE_STATE khớp)",
+              "Post-ACK enrichment: GET api/project/get-state nếu duration_minute > 0 nhưng ACK thiếu resume_at"
+            ],
+            "edgeCases": [
+              "Nếu người dùng gõ sửa nội dung khác với tên mẫu chip đã chọn -> tự đặt temp_id = nil trước khi gửi vbot.state",
+              "Nếu lỗi (404/429/803/-1) hoặc Timeout 10s -> giữ nguyên toàn bộ form nháp (name, description, phút) để user bấm Xác nhận lại",
+              "Nếu WebSocket chưa kết nối -> tự connect() và poll tối đa 2.5s trước khi gửi",
+              "Tài khoản SIP thuần (project_code rỗng) -> fallback VPMAppService.setUserState / VBotPhone.setStateApp"
+            ],
             "codeRefs": [
               "VBot/Service/VbUserStateHolder.swift",
-              "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift"
+              "VBot/Utils/Helper/StateReasonUiHelper.swift",
+              "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
+              "VBot/Model/ProjectUserStateModels.swift"
             ],
             "byPlatform": {
+              "ios": {
+                "summary": "UserStatusAndDeviceBottomSheetViewController + StateReasonUiHelper + VbUserStateHolder.changeStateOverSocket (timeout 10s).",
+                "codeRefs": [
+                  "VBot/Service/VbUserStateHolder.swift",
+                  "VBot/Utils/Helper/StateReasonUiHelper.swift",
+                  "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
+                  "VBot/Model/ProjectUserStateModels.swift"
+                ]
+              },
               "android": {
-                "summary": "UserStatusAndDeviceBS gọi VBotPhone.getInstance()?.setStateApp(targetState) & VbUserStateHolder.markLocalUpdate(targetState).",
+                "summary": "UserStatusAndDeviceBS (BoundedReasonScrollView) + StateReasonUiHelper + CustomUserStateConfigStore + VbUserStateHolder.changeStateOverSocket (CompletableDeferred + withTimeout 10s).",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/UserStatusAndDeviceBS.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/BoundedReasonScrollView.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonUiHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CustomUserStateConfigStore.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt"
                 ]
               }
+            },
+            "parityAssessment": {
+              "code": "HUB-23",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Cả iOS và Android đã đồng bộ hoàn toàn logic form nhập lý do, validate, 1-click note UX, màu/icon Web, xóa temp_id khi sửa text và đợi ACK 10s.",
+              "recommendation": "Không cần sửa — luồng chọn trạng thái, validate và hiển thị lý do đã đồng bộ hoàn toàn trên cả 2 HĐH.",
+              "fixTarget": "none"
+            }
+          }
+        },
+        {
+          "id": "as-manage-reason-templates",
+          "label": "Quản lý mẫu lý do trạng thái (Trưởng nhóm / Admin)",
+          "techLabel": "CRUD Mẫu lý do (/api/project-user-state-temp/* — VbM-832)",
+          "kind": "action",
+          "audience": "all",
+          "summary": {
+            "overview": "Cho phép Trưởng nhóm hoặc Quản trị viên dự án tìm kiếm, thêm mới, chỉnh sửa và xóa các mẫu lý do trạng thái (kèm thời lượng mặc định và thứ tự sắp xếp) dùng chung cho cả nhóm.",
+            "tech": "Kiểm tra quyền StateReasonUiHelper.isManager để hiện nút Quản lý mẫu; mở StateReasonManageBottomSheetViewController / StateReasonManageBS gọi bộ 5 API /api/project-user-state-temp/{get-all,count-all,detail,setup,delete}."
+          },
+          "techDetail": {
+            "platformDiffNote": "Cả 2 HĐH đều dùng 5 route /api/project-user-state-temp/* (VbM-832), debounce tìm kiếm 300ms, validate name 1..255 ký tự và tự động refresh token + retry khi HTTP 401.",
+            "apisOrEvents": [
+              "GET /api/project-user-state-temp/get-all (size=50, page=1, key_search)",
+              "GET /api/project-user-state-temp/count-all",
+              "GET /api/project-user-state-temp/detail (id)",
+              "POST /api/project-user-state-temp/setup (id=0 tạo mới | id>0 sửa, name, default_duration_minute, sort_order)",
+              "POST /api/project-user-state-temp/delete (id)"
+            ],
+            "codeRefs": [
+              "VBot/Controller/NewController/ProjectAccount/StateReasonManageBottomSheetViewController.swift",
+              "VBot/Service/ProjectUserStateRepository.swift",
+              "VBot/Model/ProjectUserStateModels.swift",
+              "VBot/Utils/Helper/StateReasonUiHelper.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "StateReasonManageBottomSheetViewController gọi ProjectUserStateRepository (executeWithRetry khi 401) + StateReasonUiHelper.",
+                "codeRefs": [
+                  "VBot/Controller/NewController/ProjectAccount/StateReasonManageBottomSheetViewController.swift",
+                  "VBot/Service/ProjectUserStateRepository.swift",
+                  "VBot/Model/ProjectUserStateModels.swift",
+                  "VBot/Utils/Helper/StateReasonUiHelper.swift"
+                ]
+              },
+              "android": {
+                "summary": "StateReasonManageBS + StateReasonManageAdapter gọi AuthApiService (/api/project-user-state-temp/*) qua ProjectUserStateRepository + TokenAuthenticator.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonManageBS.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonManageAdapter.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/AuthApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/repository/ProjectUserStateRepository.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/TokenAuthenticator.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/pojo/state/ProjectUserStateModels.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "HUB-24",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Cả iOS và Android đã đồng bộ hoàn toàn luồng CRUD mẫu lý do và tự động retry HTTP 401.",
+              "recommendation": "Không cần sửa.",
+              "fixTarget": "none"
+            }
+          }
+        },
+        {
+          "id": "as-auto-resume-reconnect",
+          "label": "Chuẩn hóa giờ Server (+7h), Hẹn giờ tự bật Online & Reconnect Socket",
+          "kind": "process",
+          "audience": "tech",
+          "summary": {
+            "overview": "Tự động tính chính xác thời điểm hết giờ vắng mặt/không làm phiền (tránh lỗi cộng lệch múi giờ +7h lần hai), đặt lịch tự đồng bộ lại trạng thái Trực tuyến khi đến giờ và gửi lại số phút còn lại khi mất kết nối mạng.",
+            "tech": "ServerTimeUtils bù trừ SERVER_PRESHIFTED_TZ_OFFSET_MS = 25_200_000ms khi tính UTC epoch; Auto-Resume Timer kích hoạt syncFromServer sau (resume_at - now + 500ms); buildReconnectSocketPayloadJson tính computeRemainingMinutes."
+          },
+          "techDetail": {
+            "platformDiffNote": "Cả iOS và Android trên nhánh Nam-dev đều triển khai cùng công thức ServerTimeUtils (-25_200_000ms), trễ +500ms cho Auto-Resume Timer và tự sync khi vào Foreground / đổi dự án.",
+            "apisOrEvents": [
+              "ServerTimeUtils.serverTimestampToUtcMs (trừ 25_200_000ms)",
+              "Auto-Resume Timer -> GET api/project/get-state (+500ms)",
+              "buildReconnectSocketPayloadJson() -> gửi lại remainingMinutes hoặc state = 1"
+            ],
+            "codeRefs": [
+              "VBot/Utils/Helper/ServerTimeUtils.swift",
+              "VBot/Service/VbUserStateHolder.swift",
+              "VBot/Service/WebSocket/VBotSocketManager.swift",
+              "VBot/AppDelegate/AppDelegate.swift",
+              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "ServerTimeUtils + VbUserStateHolder (autoResumeTask, buildReconnectSocketPayloadJson) + AppDelegate / NewMainTabBarVC.",
+                "codeRefs": [
+                  "VBot/Utils/Helper/ServerTimeUtils.swift",
+                  "VBot/Service/VbUserStateHolder.swift",
+                  "VBot/Service/WebSocket/VBotSocketManager.swift",
+                  "VBot/AppDelegate/AppDelegate.swift",
+                  "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift"
+                ]
+              },
+              "android": {
+                "summary": "ServerTimeUtils + VbUserStateHolder (autoResumeJob, ProcessLifecycleOwner ON_START) + SocketManager + GetStateViewModel.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ServerTimeUtils.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/SocketManager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/GetStateViewModel.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "HUB-25",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Cả iOS và Android đều thống nhất bù trừ +7h (25_200_000ms), Auto-Resume (+500ms) và Socket Reconnect.",
+              "recommendation": "Không cần sửa — 2 nền tảng đã đồng bộ hoàn toàn.",
+              "fixTarget": "none"
             }
           }
         },
@@ -2044,27 +2281,40 @@
         },
         {
           "id": "as-realtime-sync",
-          "label": "Đồng bộ tức thời đa thiết bị & Rollback khi lỗi (UPDATE_STATE / SETUP_DEVICE_INBOUND)",
+          "label": "Đồng bộ tức thời đa thiết bị & Bảo toàn trường UPDATE_STATE",
           "kind": "external",
           "audience": "tech",
           "summary": {
-            "overview": "Cập nhật giao diện tức thì theo thao tác người dùng, tự hoàn tác nếu gửi thất bại và đồng bộ real-time khi trạng thái thay đổi từ Web/Desktop khác.",
-            "tech": "Optimistic UI + rollback khi lỗi; WebSocket đẩy UPDATE_STATE & SETUP_DEVICE_INBOUND; cửa sổ khử echo 4 giây phân biệt thao tác tại máy vs cập nhật từ thiết bị khác."
+            "overview": "Cập nhật giao diện tức thì theo thao tác người dùng, chặn nhầm lẫn giữa các dự án, giữ nguyên lý do/giờ hẹn khi server gửi gói tin rút gọn và triệt tiêu thông báo Toast lặp giả.",
+            "tech": "WebSocket đẩy UPDATE_STATE & SETUP_DEVICE_INBOUND. Áp dụng lọc đúng project_code, bảo toàn trường bị khuyết khi payload rút gọn, và khử echo 4s."
           },
           "techDetail": {
             "apisOrEvents": [
-              "WebSocket UPDATE_STATE (dedup 3s / echo 4s trên Android)",
-              "WebSocket SETUP_DEVICE_INBOUND (dedup 1s / echo 4s trên Android)"
+              "WebSocket UPDATE_STATE (lọc project_code, bảo toàn trường bị khuyết, dedup 3s / echo 4s)",
+              "WebSocket vbot.state ACK & broadcast đối soát theo PendingStateAck",
+              "WebSocket SETUP_DEVICE_INBOUND (dedup 1s / echo 4s)"
             ],
             "codeRefs": [
               "VBot/Service/VbUserStateHolder.swift",
+              "VBot/Service/WebSocket/VBotSocketManager.swift",
+              "VBot/Service/WebSocket/VBotSocketListener.swift",
               "VBot/Service/VbDeviceInboundHolder.swift"
             ],
             "byPlatform": {
+              "ios": {
+                "summary": "VBotSocketManager (URLSessionWebSocketDelegate + VbUserStateSocketTransport + onSocketConnected) chuyển raw text tới VbUserStateHolder; phân biệt key vắng mặt với null/'' để bảo toàn name/description/resume_at.",
+                "codeRefs": [
+                  "VBot/Service/VbUserStateHolder.swift",
+                  "VBot/Service/WebSocket/VBotSocketManager.swift",
+                  "VBot/Service/WebSocket/VBotSocketListener.swift",
+                  "VBot/Service/VbDeviceInboundHolder.swift"
+                ]
+              },
               "android": {
-                "summary": "UtilsKotlin / SocketManager chuyển event tới VbUserStateHolder & VbDeviceInboundHolder (StateFlow/SharedFlow); hiện toast phân biệt local vs remote update.",
+                "summary": "SocketManager chuyển raw text qua VbUserStateHolder.handleSocketRawMessage() & VbDeviceInboundHolder; JSONObject.has(...) bảo toàn trường bị khuyết khi cùng state.",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/SocketManager.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbDeviceInboundHolder.kt"
                 ]
               }
@@ -2094,13 +2344,32 @@
           "source": "as-set-devices",
           "target": "as-realtime-sync",
           "audience": "tech"
+        },
+        {
+          "id": "e-as-5",
+          "source": "as-open-sheet",
+          "target": "as-manage-reason-templates",
+          "label": "Trưởng nhóm / Admin"
+        },
+        {
+          "id": "e-as-6",
+          "source": "as-set-status",
+          "target": "as-auto-resume-reconnect",
+          "label": "Hẹn giờ / Reconnect",
+          "audience": "tech"
+        },
+        {
+          "id": "e-as-7",
+          "source": "as-auto-resume-reconnect",
+          "target": "as-realtime-sync",
+          "audience": "tech"
         }
       ],
       "scenarios": [
         {
           "id": "sc-agent-toggle",
           "name": "Chuyển trạng thái sang Vắng mặt & Tắt đổ chuông trên Điện thoại",
-          "description": "Mở thanh trạng thái -> chọn Vắng mặt -> tắt thiết bị Điện thoại để chỉ nhận cuộc gọi trên Máy tính.",
+          "description": "Mở thanh trạng thái -> chọn Vắng mặt kèm lý do -> tắt thiết bị Điện thoại để chỉ nhận cuộc gọi trên Máy tính.",
           "audience": "all",
           "nodeIds": [
             "as-open-sheet",
@@ -2110,6 +2379,49 @@
           "edgeIds": [
             "e-as-1",
             "e-as-2"
+          ]
+        },
+        {
+          "id": "sc-agent-busy-reason-timer",
+          "name": "Chuyển Vắng mặt kèm mẫu lý do & hẹn giờ tự bật lại Trực tuyến",
+          "description": "Mở bảng Trạng thái -> chọn Vắng mặt, chọn chip mẫu lý do dự án + thời lượng hẹn giờ -> xác nhận gửi WebSocket vbot.state.",
+          "audience": "all",
+          "nodeIds": [
+            "as-open-sheet",
+            "as-set-status"
+          ],
+          "edgeIds": [
+            "e-as-1"
+          ]
+        },
+        {
+          "id": "sc-agent-manage-templates",
+          "name": "Trưởng nhóm quản lý danh sách mẫu lý do trạng thái",
+          "description": "Mở bảng Trạng thái (quyền Admin / Trưởng nhóm) -> bấm Quản lý mẫu -> thêm / sửa / xóa mẫu dùng chung của dự án.",
+          "audience": "all",
+          "nodeIds": [
+            "as-open-sheet",
+            "as-manage-reason-templates"
+          ],
+          "edgeIds": [
+            "e-as-5"
+          ]
+        },
+        {
+          "id": "sc-agent-project-state-sync",
+          "name": "Chu trình kỹ thuật Project User State: vbot.state → Auto-Resume → UPDATE_STATE",
+          "description": "Mở sheet (sync ngầm get-state) -> gửi vbot.state đợi ACK 10s -> đặt lịch Auto-Resume (+7h) / Reconnect -> đồng bộ realtime UPDATE_STATE.",
+          "audience": "tech",
+          "nodeIds": [
+            "as-open-sheet",
+            "as-set-status",
+            "as-auto-resume-reconnect",
+            "as-realtime-sync"
+          ],
+          "edgeIds": [
+            "e-as-1",
+            "e-as-6",
+            "e-as-7"
           ]
         }
       ]

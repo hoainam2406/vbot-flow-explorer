@@ -715,13 +715,14 @@
           "kind": "process",
           "audience": "tech",
           "summary": {
-            "overview": "Mỗi tài khoản có vùng dữ liệu danh bạ riêng trên điện thoại: đăng xuất không mất dữ liệu và đăng nhập tài khoản khác không bị lẫn số.",
-            "tech": "UserContactDatabaseHelper quản lý bảng user_contacts (PRIMARY KEY (local_key, uid)) trên cả iOS (user_contacts.sqlite) và Android (SQLiteOpenHelper vbot_user_contact.db v2)."
+            "overview": "Mỗi tài khoản có vùng dữ liệu danh bạ riêng trên điện thoại: giữ nguyên định dạng số điện thoại gốc (raw trimmed), tra cứu nhanh khi có cuộc gọi đến và tách biệt hoàn toàn giữa các tài khoản.",
+            "tech": "UserContactDatabaseHelper quản lý bảng user_contacts (PRIMARY KEY (local_key, uid)) trên cả iOS & Android; bản cập nhật 2026-12-01 lưu raw trimmed phone, tối ưu findByPhone 2 bước, escape ký tự LIKE và chuẩn hóa dialable phone khi quay số."
           },
           "techDetail": {
-            "platformDiffNote": "Android dùng thuần Android SQLiteOpenHelper (vbot_user_contact.db version 2, PRIMARY KEY (local_key, uid)); iOS dùng C API import SQLite3 trực tiếp (OpaquePointer?, sqlite3_open, user_contacts.sqlite).",
+            "platformDiffNote": "Android dùng SQLiteOpenHelper (vbot_user_contact.db) và UserContactModels.kt; iOS dùng SQLite3 C API (user_contacts.sqlite) và UserContactModel.swift — cả 2 đều đã đồng bộ giữ raw trimmed phone và tối ưu 2-step call lookup (b9a7ed3 / 7e29ccc).",
             "edgeCases": [
-              "Khi đăng xuất tài khoản A rồi đăng nhập tài khoản B trên cùng thiết bị, dữ liệu của A được giữ riêng an toàn và hiển thị lại ngay khi A đăng nhập lại"
+              "Khi đăng xuất tài khoản A rồi đăng nhập tài khoản B trên cùng thiết bị, dữ liệu của A được giữ riêng an toàn và hiển thị lại ngay khi A đăng nhập lại",
+              "Bảo toàn SĐT raw (ví dụ giữ dấu +, khoảng trắng sau trim) khi hiển thị & đẩy qua Mini App Bridge, chỉ chuẩn hóa dialable phone lúc thực hiện quay số SIP"
             ],
             "codeRefs": [
               "VBot/Service/Database/UserContactDatabaseHelper.swift",
@@ -729,9 +730,10 @@
             ],
             "byPlatform": {
               "android": {
-                "summary": "UserContactDatabaseHelper.kt kế thừa SQLiteOpenHelper quản lý vbot_user_contact.db (version 2) với PRIMARY KEY (local_key, uid).",
+                "summary": "UserContactDatabaseHelper.kt + UserContactModels.kt lưu raw phone, tối ưu findByPhone 2 bước, escape LIKE và chuẩn hóa dialable phone.",
                 "codeRefs": [
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/db/UserContactDatabaseHelper.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/db/UserContactDatabaseHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/pojo/response/UserContactModels.kt"
                 ]
               }
             },
@@ -1171,9 +1173,10 @@
             }
           ],
           "techDetail": {
-            "platformDiffNote": "Cả iOS (ContactForwardViewController) và Android (ContactForwardFragment thay ContactV2Fragment) đều nhúng vb-ma-contact-forward ở Tab 1, ẩn bàn phím gọi nổi và chỉ hiển thị nút '+' thêm mới cho Admin (iOS isAdmin / Android UtilsKotlin.checkAdmin()). Trên iOS, ContactV2ViewController cũ đã dead.",
+            "platformDiffNote": "Cả iOS (ContactForwardViewController + NewMainTabBarVC) và Android (ContactForwardFragment + MainActivity) đều nhúng vb-ma-contact-forward ở Tab 1 sau cổng Remote Config whitelist (39ed6fb / 4080f2a), ẩn bàn phím gọi nổi và chỉ hiển thị nút '+' thêm mới cho Admin (iOS isAdmin / Android UtilsKotlin.checkAdmin()).",
             "codeRefs": [
               "VBot/Controller/NewController/Contact/ContactForwardViewController.swift",
+              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift",
               "VBot/Controller/NewController/CallVC/ChildCallSelectMemberViewController.swift"
             ],
             "byPlatform": {

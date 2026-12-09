@@ -1,0 +1,4136 @@
+{
+  "schemaVersion": "1.0",
+  "updatedAt": "2026-12-09",
+  "layers": [
+    {
+      "id": "app_shell",
+      "name": "App Shell & Điều hướng",
+      "description": "Entry point ứng dụng, cấu hình khởi tạo hệ thống, Deep Link và điều hướng Tab gốc (iOS UIKit TabBar / Android MainActivity).",
+      "order": 1,
+      "color": "indigo"
+    },
+    {
+      "id": "ui_screen",
+      "name": "Màn hình & UI Controller",
+      "description": "Các ViewController (iOS) và Activity / Fragment / BottomSheet (Android) xử lý hiển thị, tương tác người dùng và trạng thái màn hình.",
+      "order": 2,
+      "color": "sky"
+    },
+    {
+      "id": "service_api",
+      "name": "Service, API & ViewModel",
+      "description": "Tầng gọi HTTP REST API, phân tích phản hồi, quản lý nghiệp vụ danh bạ, cuộc gọi và đồng bộ trạng thái.",
+      "order": 3,
+      "color": "emerald"
+    },
+    {
+      "id": "voip_sdk",
+      "name": "VoIP Core & Call SDK",
+      "description": "Lõi gọi thoại PJSIP (TelephoneSDK iOS / vbotphonesdk Android), CallKit, Foreground CallService và điều khiển âm thanh/DTMF.",
+      "order": 4,
+      "color": "rose"
+    },
+    {
+      "id": "miniapp_bridge",
+      "name": "Mini App Host & Bridge",
+      "description": "Cầu nối 2 chiều Host App ↔ Mini App (WKScriptMessageHandler 'vbma' / @JavascriptInterface VbMABridge), cấp token và thực thi action native.",
+      "order": 5,
+      "color": "cyan"
+    },
+    {
+      "id": "push_socket",
+      "name": "Push Notification & WebSocket",
+      "description": "Nhận PushKit VoIP / FCM data push, điều phối WebSocket thời gian thực (VBotSocketManager / SocketManager) và các sự kiện 2FA.",
+      "order": 6,
+      "color": "amber"
+    },
+    {
+      "id": "storage_auth",
+      "name": "SQLite, Session & Token",
+      "description": "Lưu trữ SQLite cục bộ (danh bạ, Call V2), quản lý Access/Refresh Token, phiên đăng nhập và 2FA.",
+      "order": 7,
+      "color": "violet"
+    },
+    {
+      "id": "permission_util",
+      "name": "Quyền OS & Tiện ích dùng chung",
+      "description": "Xin và kiểm tra quyền hệ điều hành (Mic, Danh bạ, FullScreenIntent Android 14+, Thông báo) cùng các helper bảo mật/RBAC.",
+      "order": 8,
+      "color": "slate"
+    }
+  ],
+  "files": [
+    {
+      "id": "ios-app-delegate",
+      "platform": "ios",
+      "path": "VBot/AppDelegate/AppDelegate.swift",
+      "layerId": "app_shell",
+      "domain": "app_core",
+      "criticality": "core",
+      "responsibility": "Khởi tạo ứng dụng iOS, đăng ký PushKit VoIP, cấu hình CallKit/TelephoneSDK và nhận notification hệ thống.",
+      "whenToEdit": "Khi thay đổi luồng khởi động app, xử lý PushKit incoming call hoặc deep-link khi app vừa mở.",
+      "symbols": [
+        {
+          "name": "AppDelegate",
+          "kind": "class",
+          "role": "Delegate vòng đời ứng dụng iOS và điều phối PushKit"
+        },
+        {
+          "name": "application",
+          "kind": "func",
+          "role": "Khởi tạo SDK lõi, PushKit registry và root window"
+        },
+        {
+          "name": "pushRegistry",
+          "kind": "func",
+          "role": "Nhận VoIP PushKit payload và report cuộc gọi tới CallKit ngay lập tức"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-main-activity",
+        "and-firebase-service"
+      ],
+      "dependsOnFileIds": [
+        "sdk-ios-telephone",
+        "ios-vpm-callin"
+      ],
+      "pitfalls": [
+        "iOS 13+ bắt buộc report NewIncomingCall với CallKit ngay trong chu kỳ hàm pushRegistry, nếu chậm app sẽ bị iOS kill.",
+        "LinphoneAPI và CallKitProviderDelegate cũ đã comment out 100%, không thêm logic mới vào nhánh cũ."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "call-incoming",
+        "call-in-pushkit"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-main-tabbar",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift",
+      "layerId": "app_shell",
+      "domain": "app_core",
+      "criticality": "core",
+      "responsibility": "Điều phối 4 tab chính của Host App iOS (Tính năng/MiniApp Hub, Chuyển tiếp Contact V2, Lịch sử cuộc gọi, Danh bạ cá nhân).",
+      "whenToEdit": "Khi thêm/ẩn/đổi thứ tự tab chính, cập nhật badge hoặc xử lý chuyển tab từ Mini App / Push.",
+      "symbols": [
+        {
+          "name": "NewMainTabBarViewController",
+          "kind": "class",
+          "role": "UITabBarController trung tâm của Host App iOS",
+          "lineHint": 20
+        },
+        {
+          "name": "viewDidLoad",
+          "kind": "func",
+          "role": "Khởi tạo tab bar và cấu hình giao diện",
+          "lineHint": 35
+        },
+        {
+          "name": "updateView",
+          "kind": "func",
+          "role": "Cập nhật danh sách tab (bao gồm ContactForward whitelist) & badge",
+          "lineHint": 96
+        },
+        {
+          "name": "tabBarController",
+          "kind": "func",
+          "role": "Xử lý delegate chuyển tab",
+          "lineHint": 151
+        }
+      ],
+      "counterpartFileIds": [
+        "and-main-activity"
+      ],
+      "dependsOnFileIds": [
+        "ios-miniapp-service",
+        "ios-socket-manager"
+      ],
+      "pitfalls": [
+        "Các tab nhúng Mini App dùng inline_tab cần giữ nguyên container để tránh reload WebView mỗi lần chuyển tab."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-miniapp-hub"
+      ],
+      "relatedSdkIds": [
+        "miniapp-ios"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-main-activity",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
+      "layerId": "app_shell",
+      "domain": "app_core",
+      "criticality": "core",
+      "responsibility": "Host Activity chính dùng AHBottomNavigation quản lý 4 tab (add/show/hide giữ sống MiniAppFragment/WebView), đồng bộ FCM token và xử lý intent push.",
+      "whenToEdit": "Khi thêm tab mới, sửa điều hướng từ notification, hoặc cập nhật lifecycle MiniAppFragment trên Android.",
+      "symbols": [
+        {
+          "name": "MainActivity",
+          "kind": "class",
+          "role": "Activity gốc chứa 4 tab điều hướng và thanh trạng thái",
+          "lineHint": 96
+        },
+        {
+          "name": "BottomTab",
+          "kind": "class",
+          "role": "Enum định nghĩa các tab dưới đáy màn hình",
+          "lineHint": 156
+        },
+        {
+          "name": "visibleBottomTabs",
+          "kind": "func",
+          "role": "Lọc tab hiển thị (bao gồm cổng whitelist ContactForward)",
+          "lineHint": 166
+        },
+        {
+          "name": "resolveBottomTab",
+          "kind": "func",
+          "role": "Phân giải tab mục tiêu từ index",
+          "lineHint": 185
+        },
+        {
+          "name": "resolveTargetTabIndex",
+          "kind": "func",
+          "role": "Định vị index tab an toàn khi whitelist thay đổi",
+          "lineHint": 188
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-main-tabbar",
+        "ios-app-delegate"
+      ],
+      "dependsOnFileIds": [
+        "and-miniapp-helper",
+        "and-socket-manager",
+        "and-permission-activity"
+      ],
+      "pitfalls": [
+        "Tuyệt đối dùng add/show/hide thay vì replace Fragment cho các tab Mini App để không làm mất trạng thái WebView/JS SDK.",
+        "Kiểm tra intent extra từ FirebaseService khi user bấm notification lúc cold-start."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "noti-token-sync",
+        "noti-push-routing"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android",
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "sdk-ios-telephone",
+      "platform": "sdk_ios",
+      "path": "3rdLib/TelephoneSDK/Sources/TelephoneSDK.swift",
+      "layerId": "voip_sdk",
+      "domain": "sdk",
+      "criticality": "core",
+      "responsibility": "Wrapper Swift bọc VBotPhoneSDK.xcframework (PJSIP) và tích hợp CallKit cho toàn bộ cuộc gọi đến/đi, hold, mute, DTMF.",
+      "whenToEdit": "Khi thay đổi hành vi lõi PJSIP, đăng ký SIP account, báo CallKit hoặc nâng cấp VBotPhoneSDK.",
+      "symbols": [
+        {
+          "name": "VBotMonitoringPermissionUtils",
+          "kind": "enum",
+          "role": "Kiểm tra quyền nghe lén / giám sát cuộc gọi",
+          "lineHint": 11
+        },
+        {
+          "name": "isReceiveOnlyMonitoringTarget",
+          "kind": "func",
+          "role": "Kiểm tra mục tiêu chỉ nhận âm thanh giám sát",
+          "lineHint": 12
+        },
+        {
+          "name": "requiresMicrophonePermission",
+          "kind": "func",
+          "role": "Xác định phiên có cần xin quyền micro hay không",
+          "lineHint": 20
+        },
+        {
+          "name": "AppUserState",
+          "kind": "enum",
+          "role": "Trạng thái agent phía TelephoneSDK",
+          "lineHint": 54
+        },
+        {
+          "name": "AppStateModel",
+          "kind": "class",
+          "role": "Model trạng thái đồng bộ với TelephoneSDK",
+          "lineHint": 75
+        }
+      ],
+      "counterpartFileIds": [
+        "sdk-and-vbot-repo",
+        "sdk-and-call-service"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Không sửa trực tiếp vào file binary xcframework; mọi hook app đặt ở lớp wrapper hoặc delegate.",
+        "AudioSession category playAndRecord cần cấu hình đúng trước khi CallKit activate audio."
+      ],
+      "relatedNodeIds": [
+        "mod-calling",
+        "call-incoming",
+        "call-in-pushkit",
+        "call-in-callkit"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "sdk-and-vbot-repo",
+      "platform": "sdk_android",
+      "path": "VBot-Android/vbotphonesdk/src/main/java/com/vpmedia/vbotphonesdk/VBotRepository.kt",
+      "layerId": "voip_sdk",
+      "domain": "sdk",
+      "criticality": "core",
+      "responsibility": "Kho điều phối lõi VoIP PJSIP (org.pjsip.pjsua2) trên Android: đăng ký SIP, dựng cuộc gọi đến/đi, gửi DTMF và ngắt máy.",
+      "whenToEdit": "Khi sửa logic tạo/nhận cuộc gọi PJSIP, xử lý mã lỗi SIP hoặc sự kiện trạng thái cuộc gọi trên Android.",
+      "symbols": [
+        {
+          "name": "VBotRepository",
+          "kind": "class",
+          "role": "Facade trung tâm của vbotphonesdk"
+        },
+        {
+          "name": "makeInbound",
+          "kind": "func",
+          "role": "Dựng CallService foreground và Notification CallStyle khi có cuộc gọi đến"
+        },
+        {
+          "name": "makeCall",
+          "kind": "func",
+          "role": "Thực hiện cuộc gọi đi qua PJSIP"
+        }
+      ],
+      "counterpartFileIds": [
+        "sdk-ios-telephone"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-call-service"
+      ],
+      "pitfalls": [
+        "LinphoneManager.kt cũ đã comment out 100% — chỉ làm việc trên luồng PJSIP trong vbotphonesdk."
+      ],
+      "relatedNodeIds": [
+        "call-incoming",
+        "call-outgoing"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "sdk-and-call-service",
+      "platform": "sdk_android",
+      "path": "VBot-Android/vbotphonesdk/src/main/java/com/vpmedia/vbotphonesdk/service/CallService.kt",
+      "layerId": "voip_sdk",
+      "domain": "sdk",
+      "criticality": "core",
+      "responsibility": "Foreground Service (phoneCall|microphone) giữ sống cuộc gọi Android, hiển thị Notification.CallStyle và kích hoạt FullScreenIntent.",
+      "whenToEdit": "Khi sửa thông báo cuộc gọi đến/đang gọi, FullScreenIntent trên Android 14+ hoặc audio focus.",
+      "symbols": [
+        {
+          "name": "CallService",
+          "kind": "class",
+          "role": "Android Foreground Service quản lý vòng đời thông báo cuộc gọi"
+        },
+        {
+          "name": "onStartCommand",
+          "kind": "func",
+          "role": "Gọi startForeground với Notification.CallStyle và xử lý action nhận/từ chối"
+        }
+      ],
+      "counterpartFileIds": [
+        "sdk-ios-telephone"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Android 14+ (API 34+) yêu cầu khai báo foregroundServiceType='phoneCall|microphone' và kiểm tra Api34.canUseFullScreenIntent.",
+        "Luôn gọi startForeground trong thời gian quy định của OS để tránh ForegroundServiceDidNotStartInTimeException."
+      ],
+      "relatedNodeIds": [
+        "call-incoming"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-new-call-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/CallVC/new/NewCallViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "calling",
+      "criticality": "core",
+      "responsibility": "Màn hình cuộc gọi đang diễn ra trên iOS: hiển thị thông tin khách hàng, nút mute/loa/hold/bàn phím DTMF, chuyển tiếp và Mini App trong cuộc gọi.",
+      "whenToEdit": "Khi thêm nút điều khiển trong cuộc gọi, đổi giao diện trạng thái call hoặc mở Mini App khi đang gọi.",
+      "symbols": [
+        {
+          "name": "NewCallViewController",
+          "kind": "class",
+          "role": "UIViewController màn hình cuộc gọi iOS",
+          "lineHint": 105
+        },
+        {
+          "name": "CallScreenSnapshot",
+          "kind": "struct",
+          "role": "Snapshot trạng thái hiển thị cuộc gọi",
+          "lineHint": 33
+        },
+        {
+          "name": "updateWithSnapshot",
+          "kind": "func",
+          "role": "Cập nhật UI theo snapshot trạng thái cuộc gọi",
+          "lineHint": 433
+        },
+        {
+          "name": "scheduleReload",
+          "kind": "func",
+          "role": "Lên lịch làm mới giao diện cuộc gọi an toàn",
+          "lineHint": 270
+        }
+      ],
+      "counterpartFileIds": [
+        "and-new-call-activity"
+      ],
+      "dependsOnFileIds": [
+        "sdk-ios-telephone",
+        "ios-confirm-forward-vc",
+        "ios-miniapp-service"
+      ],
+      "pitfalls": [
+        "Mọi thay đổi trạng thái mute/hold cần đồng bộ hai chiều với CallKit để tránh lệch UI hệ thống."
+      ],
+      "relatedNodeIds": [
+        "call-incall-miniapps",
+        "call-in-answer",
+        "call-out-sip",
+        "call-ctrl-audio"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-new-call-activity",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt",
+      "layerId": "ui_screen",
+      "domain": "calling",
+      "criticality": "core",
+      "responsibility": "Màn hình cuộc gọi chính trên Android (nhận từ FullScreenIntent hoặc gọi đi), điều khiển âm thanh, PiP, chuyển tiếp và Mini App trong cuộc gọi.",
+      "whenToEdit": "Khi sửa UI cuộc gọi Android, hành vi khóa màn hình, PiP hoặc tương tác nút điều khiển call.",
+      "symbols": [
+        {
+          "name": "NewCallActivity",
+          "kind": "class",
+          "role": "Activity hiển thị cuộc gọi đến và đang đàm thoại trên Android"
+        },
+        {
+          "name": "onCreate",
+          "kind": "func",
+          "role": "Cấu hình showWhenLocked/turnScreenOn và bind trạng thái từ VBotRepository"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-new-call-vc"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbot-repo",
+        "and-call-pip-helper",
+        "and-call-forward-sheet"
+      ],
+      "pitfalls": [
+        "Kiểm tra kỹ cờ showWhenLocked / turnScreenOn trên Android 12+ để màn hình đổ chuông bật sáng khi khóa máy."
+      ],
+      "relatedNodeIds": [
+        "mod-calling",
+        "call-incoming",
+        "call-history-recording"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-call-pip-helper",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/CallPipHelper.kt",
+      "layerId": "permission_util",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Quản lý chế độ Picture-in-Picture khi thu nhỏ cuộc gọi và giải quyết thứ tự ưu tiên hiển thị tên người gọi (CRM > SQLite > Phone).",
+      "whenToEdit": "Khi sửa tên hiển thị người gọi đến trên Android hoặc chỉnh chế độ PiP thu nhỏ cuộc gọi.",
+      "symbols": [
+        {
+          "name": "CallPipHelper",
+          "kind": "object",
+          "role": "Helper hỗ trợ PiP và phân giải tên caller trên Android"
+        },
+        {
+          "name": "resolveCallerNameWithPriority",
+          "kind": "func",
+          "role": "Xác định tên người gọi theo thứ tự ưu tiên CRM > SQLite > Số điện thoại"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-vpm-callin"
+      ],
+      "dependsOnFileIds": [
+        "and-contact-db"
+      ],
+      "pitfalls": [
+        "Đang có điểm lệch Parity CALL-02: iOS đọc thêm PushKit Name (4 tầng) trong khi Android mới dùng 3 tầng (CRM > SQLite > Phone)."
+      ],
+      "relatedNodeIds": [
+        "call-incoming",
+        "call-controls",
+        "call-in-crm-bg"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-confirm-forward-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/CallVC/MainCallVC/CallOut/ConfirmAskForwardViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Màn hình xác nhận chuyển tiếp cuộc gọi (Blind DTMF / Attended Hold & Confirm) trên iOS.",
+      "whenToEdit": "Khi thay đổi giao diện chọn nhánh chuyển tiếp hoặc luồng xác nhận Attended Transfer trên iOS.",
+      "symbols": [
+        {
+          "name": "ConfirmAskForwardViewController",
+          "kind": "class",
+          "role": "Controller điều phối UI xác nhận chuyển tiếp cuộc gọi iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-call-forward-sheet",
+        "and-transfer-call-sheet"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-linphone"
+      ],
+      "pitfalls": [
+        "Cần phân biệt rõ Blind Transfer (gửi DTMF) và Attended Transfer (hold kênh 1, gọi hỏi, rồi confirm FreeSwitch)."
+      ],
+      "relatedNodeIds": [
+        "call-transfer",
+        "call-tr-open",
+        "call-tr-blind-dtmf",
+        "call-tr-att-hold"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-call-forward-sheet",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/CallForwardBottomSheet.kt",
+      "layerId": "ui_screen",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "BottomSheet chọn hình thức chuyển tiếp và danh sách thành viên/đầu số đích trên Android.",
+      "whenToEdit": "Khi sửa UI danh sách chuyển tiếp cuộc gọi hoặc xử lý giữ máy trong luồng Attended Transfer Android.",
+      "symbols": [
+        {
+          "name": "CallForwardBottomSheet",
+          "kind": "class",
+          "role": "BottomSheet chọn đích chuyển tiếp cuộc gọi"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-confirm-forward-vc"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbot-repo",
+        "and-transfer-call-sheet"
+      ],
+      "pitfalls": [
+        "Đảm bảo đóng BottomSheet sạch sẽ nếu cuộc gọi gốc ngắt đột ngột từ đầu bên kia."
+      ],
+      "relatedNodeIds": [
+        "call-transfer",
+        "call-tr-open",
+        "call-tr-att-hold"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-transfer-call-sheet",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/TransferCallBottomSheet.kt",
+      "layerId": "ui_screen",
+      "domain": "calling",
+      "criticality": "normal",
+      "responsibility": "BottomSheet điều khiển xác nhận/hủy khi đang ở trạng thái gọi hỏi chuyển tiếp trên Android.",
+      "whenToEdit": "Khi chỉnh sửa thao tác xác nhận hoàn tất chuyển tiếp hoặc quay lại cuộc gọi gốc trên Android.",
+      "symbols": [
+        {
+          "name": "TransferCallBottomSheet",
+          "kind": "class",
+          "role": "BottomSheet xác nhận chuyển tiếp Attended Transfer"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-confirm-forward-vc"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbot-repo"
+      ],
+      "pitfalls": [
+        "Kiểm tra trạng thái hold của cuộc gọi A trước khi phát lệnh nối máy."
+      ],
+      "relatedNodeIds": [
+        "call-transfer"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-vpm-callin",
+      "platform": "ios",
+      "path": "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallIn.swift",
+      "layerId": "service_api",
+      "domain": "calling",
+      "criticality": "core",
+      "responsibility": "Gọi API lấy thông tin cuộc gọi đến (getInfoCall2), tra cứu CRM chạy nền và ghi nhận lịch sử cuộc gọi đến iOS.",
+      "whenToEdit": "Khi sửa payload/response API thông tin cuộc gọi đến hoặc cơ chế retry tra cứu tên khách hàng CRM.",
+      "symbols": [
+        {
+          "name": "ResolvedPushPayload",
+          "kind": "class",
+          "role": "Dữ liệu cuộc gọi đã phân giải từ PushKit",
+          "lineHint": 11
+        },
+        {
+          "name": "VPMAppService",
+          "kind": "extension",
+          "role": "Extension gom các endpoint cuộc gọi đến & thao tác trong cuộc gọi",
+          "lineHint": 35
+        },
+        {
+          "name": "forwardCall",
+          "kind": "func",
+          "role": "Chuyển tiếp cuộc gọi",
+          "lineHint": 36
+        },
+        {
+          "name": "addMemberToCall",
+          "kind": "func",
+          "role": "Thêm thành viên vào cuộc gọi",
+          "lineHint": 38
+        },
+        {
+          "name": "pullCall",
+          "kind": "func",
+          "role": "Kéo / nhận cuộc gọi về máy hiện tại",
+          "lineHint": 58
+        }
+      ],
+      "counterpartFileIds": [
+        "and-call-pip-helper",
+        "and-firebase-service"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "ios-contact-db"
+      ],
+      "pitfalls": [
+        "API CRM chạy bất đồng bộ sau khi CallKit đã rung — không được chờ API mới report CallKit."
+      ],
+      "relatedNodeIds": [
+        "call-incoming",
+        "call-in-raw-log",
+        "call-in-crm-bg"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-vpm-callout",
+      "platform": "ios",
+      "path": "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallOut.swift",
+      "layerId": "service_api",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Các endpoint kiểm tra Hotline, định tuyến gọi đi và kiểm tra điều kiện trước khi khởi tạo cuộc gọi iOS.",
+      "whenToEdit": "Khi thêm tham số gọi đi, đổi logic chọn Hotline mặc định hoặc xử lý lỗi pre-call từ server.",
+      "symbols": [
+        {
+          "name": "VPMAppService",
+          "kind": "extension",
+          "role": "Extension gom các endpoint chuẩn bị cuộc gọi đi"
+        }
+      ],
+      "counterpartFileIds": [
+        "sdk-and-vbot-repo"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "sdk-ios-telephone"
+      ],
+      "pitfalls": [
+        "Kiểm tra quyền micro và trạng thái SIP registered trước khi gửi request gọi đi."
+      ],
+      "relatedNodeIds": [
+        "call-outgoing"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-vpm-linphone",
+      "platform": "ios",
+      "path": "VBot/Service/VPMAppServiceEndpoints/VPMAppService+Linphone.swift",
+      "layerId": "service_api",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Gửi lệnh chuyển tiếp cuộc gọi (Blind DTMF / Attended FreeSwitch bgapi) và đồng bộ trạng thái chuyển tiếp phía server trên iOS.",
+      "whenToEdit": "Khi chỉnh sửa luồng API chuyển tiếp cuộc gọi hoặc chuỗi DTMF/FreeSwitch transfer.",
+      "symbols": [
+        {
+          "name": "VPMAppService",
+          "kind": "extension",
+          "role": "Extension xử lý các lệnh chuyển tiếp SIP/FreeSwitch"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-call-forward-sheet",
+        "and-transfer-call-sheet"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "sdk-ios-telephone"
+      ],
+      "pitfalls": [
+        "Tên file mang hậu tố Linphone vì lý do lịch sử nhưng thực tế điều phối lệnh server/PJSIP hiện hành."
+      ],
+      "relatedNodeIds": [
+        "call-transfer",
+        "call-tr-blind-dtmf",
+        "call-tr-att-confirm"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-miniapp-service",
+      "platform": "ios",
+      "path": "VBot/Service/MiniAppService.swift",
+      "layerId": "miniapp_bridge",
+      "domain": "miniapp",
+      "criticality": "core",
+      "responsibility": "Trung tâm cầu nối Mini App trên iOS: mở Mini App, prewarm MiniAppToken, triển khai VbMaDelegate và điều phối toàn bộ Host Action từ WKWebView ('vbma').",
+      "whenToEdit": "Khi thêm action Bridge mới cho Mini App, đổi cách cấp/cache MiniAppToken hoặc truyền extraData khởi tạo.",
+      "symbols": [
+        {
+          "name": "MiniAppService",
+          "kind": "class",
+          "role": "Singleton quản lý VbMaSDK và thực thi các bridge action trên iOS",
+          "lineHint": 16
+        },
+        {
+          "name": "MiniAppTokenPrewarmScriptMessage",
+          "kind": "class",
+          "role": "Message handler pre-warm MiniAppToken từ WebView",
+          "lineHint": 33
+        },
+        {
+          "name": "checkPermission",
+          "kind": "func",
+          "role": "Kiểm tra một quyền RBAC cho Mini App",
+          "lineHint": 54
+        },
+        {
+          "name": "checkPermissionsBatch",
+          "kind": "func",
+          "role": "Kiểm tra hàng loạt quyền RBAC cho Mini App",
+          "lineHint": 58
+        },
+        {
+          "name": "configure",
+          "kind": "func",
+          "role": "Khởi tạo cấu hình VbMaSDK với Host App",
+          "lineHint": 62
+        },
+        {
+          "name": "refreshHostToken",
+          "kind": "func",
+          "role": "Làm mới Host/MiniApp Token khi hết hạn hoặc 401",
+          "lineHint": 85
+        }
+      ],
+      "counterpartFileIds": [
+        "and-miniapp-helper",
+        "sdk-and-vbma-bridge"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "ios-miniapp-perm-helper"
+      ],
+      "pitfalls": [
+        "Mọi bridge action mới phải giữ tương thích key JSON giữa WKScriptMessageHandler ('vbma') và Android VbMABridge.",
+        "Luôn trả kết quả qua sendEvent với đúng request_id để JS SDK không bị timeout."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-miniapp-hub",
+        "auth-2fa-socket",
+        "ma-2fa-setting"
+      ],
+      "relatedSdkIds": [
+        "miniapp-ios",
+        "miniapp-web"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-miniapp-helper",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
+      "layerId": "miniapp_bridge",
+      "domain": "miniapp",
+      "criticality": "core",
+      "responsibility": "Trung tâm cầu nối Mini App phía Host Android: triển khai VbMaSDKDelegate, mở MiniAppActivity/Fragment, xử lý Host Action (make_call, danh bạ, 2FA, quyền).",
+      "whenToEdit": "Khi thêm/sửa action Host xử lý yêu cầu từ Mini App trên Android hoặc đổi extraData khởi tạo.",
+      "symbols": [
+        {
+          "name": "MiniAppHelper",
+          "kind": "object",
+          "role": "Delegate trung tâm giữa Host Android và VbMaSDK"
+        },
+        {
+          "name": "openMiniApp",
+          "kind": "func",
+          "role": "Mở MiniAppActivity hoặc tạo MiniAppFragment với auth & theme params"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-miniapp-service"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbma-sdk",
+        "sdk-and-vbma-bridge",
+        "and-miniapp-active-tracker"
+      ],
+      "pitfalls": [
+        "WebView @JavascriptInterface chạy trên background thread — thao tác UI hoặc gọi Activity phải chuyển về main thread."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-miniapp-hub",
+        "auth-2fa-socket",
+        "ma-2fa-setting"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android",
+        "miniapp-web"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-miniapp-active-tracker",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppActiveTracker.kt",
+      "layerId": "miniapp_bridge",
+      "domain": "miniapp",
+      "criticality": "high",
+      "responsibility": "Theo dõi các Mini App WebView đang mở trên Android để phát sự kiện từ Host/WebSocket (như thay đổi 2FA) xuống đúng Mini App đang hoạt động.",
+      "whenToEdit": "Khi cần broadcast event từ Native/Socket xuống các Mini App đang sống trên Android.",
+      "symbols": [
+        {
+          "name": "MiniAppActiveTracker",
+          "kind": "object",
+          "role": "Registry các instance Mini App đang hoạt động để emit event"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-miniapp-service"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbma-sdk"
+      ],
+      "pitfalls": [
+        "Phải hủy đăng ký instance khi Fragment/Activity destroy để tránh leak WebView."
+      ],
+      "relatedNodeIds": [
+        "auth-2fa-socket",
+        "tfa-emit-miniapp"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "sdk-and-vbma-sdk",
+      "platform": "sdk_android",
+      "path": "vb-ma-android-sdk/vbotma-sdk/src/main/java/com/vbot/miniapp/sdk/VbMaSDK.kt",
+      "layerId": "miniapp_bridge",
+      "domain": "sdk",
+      "criticality": "core",
+      "responsibility": "Lõi SDK Mini App Android: cấu hình host delegate, quản lý vòng đời MiniAppActivity/MiniAppFragment và cache bundle WebView.",
+      "whenToEdit": "Khi nâng cấp SDK Mini App Android hoặc bổ sung API cấp SDK cho Host.",
+      "symbols": [
+        {
+          "name": "VbMaSDK",
+          "kind": "object",
+          "role": "Entry point cấu hình và mở Mini App của vbotma-sdk"
+        },
+        {
+          "name": "openMiniApp",
+          "kind": "func",
+          "role": "Mở Mini App toàn màn hình qua MiniAppActivity"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-miniapp-service"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbma-bridge"
+      ],
+      "pitfalls": [
+        "Kiểm tra tương thích ngược với @vbotma/sdk web trước khi đổi tên method hoặc signature delegate."
+      ],
+      "relatedNodeIds": [
+        "vbot-app"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "sdk-and-vbma-bridge",
+      "platform": "sdk_android",
+      "path": "vb-ma-android-sdk/vbotma-sdk/src/main/java/com/vbot/miniapp/sdk/VbMABridge.kt",
+      "layerId": "miniapp_bridge",
+      "domain": "sdk",
+      "criticality": "core",
+      "responsibility": "Cầu nối @JavascriptInterface 'VbMABridge.post()' nhận sự kiện từ JS SDK, định tuyến request_mini_app_token và các custom action.",
+      "whenToEdit": "Khi thêm tên event Bridge mới trong vbotma-sdk hoặc sửa cơ chế trả response về WebView.",
+      "symbols": [
+        {
+          "name": "VbMABridge",
+          "kind": "class",
+          "role": "JavascriptInterface tiếp nhận postEvent từ @vbotma/sdk"
+        },
+        {
+          "name": "post",
+          "kind": "func",
+          "role": "Phân tích JSON eventType/payload và chuyển tới handler tương ứng"
+        },
+        {
+          "name": "handleRequestMiniAppToken",
+          "kind": "func",
+          "role": "Xử lý yêu cầu cấp MiniAppToken từ Mini App"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-miniapp-service"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Luôn validate JSON đầu vào từ WebView và không làm lộ token trong log release."
+      ],
+      "relatedNodeIds": [
+        "vbot-app"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android",
+        "miniapp-web"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-contact-bridge",
+      "platform": "ios",
+      "path": "VBot/Service/UserContactMiniAppBridgeHelper.swift",
+      "layerId": "miniapp_bridge",
+      "domain": "contacts",
+      "criticality": "high",
+      "responsibility": "Xử lý các bridge action danh bạ cá nhân từ Mini App (lấy danh bạ SQLite, import từ máy, kiểm tra/xin quyền Contacts) trên iOS.",
+      "whenToEdit": "Khi mở rộng bridge action giữa Mini App User Contact và Host iOS.",
+      "symbols": [
+        {
+          "name": "UserContactMiniAppBridgeHelper",
+          "kind": "class",
+          "role": "Helper tách riêng cho các bridge action danh bạ trên iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-contact-bridge"
+      ],
+      "dependsOnFileIds": [
+        "ios-miniapp-service",
+        "ios-contact-service",
+        "ios-contact-db"
+      ],
+      "pitfalls": [
+        "Phải xử lý cả trạng thái CNAuthorizationStatus.limited (iOS 18+) khi Mini App hỏi quyền danh bạ."
+      ],
+      "relatedNodeIds": [
+        "contact-personal",
+        "ct-host-bridge"
+      ],
+      "relatedSdkIds": [
+        "miniapp-ios",
+        "miniapp-web"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-contact-bridge",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UserContactMiniAppBridgeHelper.kt",
+      "layerId": "miniapp_bridge",
+      "domain": "contacts",
+      "criticality": "high",
+      "responsibility": "Xử lý các bridge action danh bạ cá nhân giữa Mini App và SQLite/ContentResolver trên Android.",
+      "whenToEdit": "Khi thêm/sửa action cầu nối danh bạ giữa Mini App và Host Android.",
+      "symbols": [
+        {
+          "name": "UserContactMiniAppBridgeHelper",
+          "kind": "object",
+          "role": "Helper thực thi bridge danh bạ phía Host Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-contact-bridge"
+      ],
+      "dependsOnFileIds": [
+        "and-miniapp-helper",
+        "and-contact-manager",
+        "and-contact-db"
+      ],
+      "pitfalls": [
+        "Truy vấn ContentResolver hoặc SQLite phải chạy trên Dispatchers.IO, không chặn Main Thread."
+      ],
+      "relatedNodeIds": [
+        "contact-personal",
+        "ct-host-bridge"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android",
+        "miniapp-web"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-autodial-manager",
+      "platform": "ios",
+      "path": "VBot/Service/AutodialManager.swift",
+      "layerId": "service_api",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Quản lý hàng đợi gọi tự động (Autodial) điều phối từ Mini App qua Host iOS, theo dõi trạng thái bắt máy/kết thúc và báo tiến độ về Mini App.",
+      "whenToEdit": "Khi sửa logic chạy chiến dịch gọi tự động, tạm dừng/dừng hoặc format trạng thái gửi về Mini App trên iOS.",
+      "symbols": [
+        {
+          "name": "AutodialManager",
+          "kind": "class",
+          "role": "Trình quản lý phiên gọi tự động trên iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-autodial-manager"
+      ],
+      "dependsOnFileIds": [
+        "sdk-ios-telephone",
+        "ios-miniapp-service"
+      ],
+      "pitfalls": [
+        "Cần reset trạng thái hàng đợi nếu user ngắt cuộc gọi thủ công từ CallKit."
+      ],
+      "relatedNodeIds": [
+        "ma-autodial",
+        "maad-start",
+        "maad-control"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host",
+        "miniapp-ios"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-autodial-manager",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/AutodialManager.kt",
+      "layerId": "service_api",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Quản lý chiến dịch gọi tự động trên Android: nhận lệnh start/pause/stop từ Mini App, gọi PJSIP tuần tự và gửi event trạng thái.",
+      "whenToEdit": "Khi sửa luồng Autodial trên Android hoặc đồng bộ event phản hồi cho Mini App.",
+      "symbols": [
+        {
+          "name": "AutodialManager",
+          "kind": "object",
+          "role": "Trình quản lý phiên gọi tự động trên Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-autodial-manager"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbot-repo",
+        "and-miniapp-helper"
+      ],
+      "pitfalls": [
+        "Đảm bảo đồng bộ schema event tiến độ với AutodialManager.swift để Mini App hiển thị giống nhau."
+      ],
+      "relatedNodeIds": [
+        "ma-autodial",
+        "maad-start",
+        "maad-control"
+      ],
+      "relatedSdkIds": [
+        "call-android-private",
+        "miniapp-android"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-vpm-service",
+      "platform": "ios",
+      "path": "VBot/Service/VPMAppService.swift",
+      "layerId": "service_api",
+      "domain": "app_core",
+      "criticality": "core",
+      "responsibility": "HTTP Client nền tảng của iOS: cấu hình baseURL, đính kèm Bearer token, xử lý refresh/401 và làm gốc cho các extension VPMAppService+*.",
+      "whenToEdit": "Khi thêm cấu hình header chung, xử lý mã lỗi HTTP toàn cục hoặc tạo nhóm endpoint mới trên iOS.",
+      "symbols": [
+        {
+          "name": "VPMAppService",
+          "kind": "class",
+          "role": "Service HTTP nền tảng của ứng dụng iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-signin-vm"
+      ],
+      "dependsOnFileIds": [
+        "ios-token-manager"
+      ],
+      "pitfalls": [
+        "Các endpoint mới nên tách thành file extension VPMAppService+<Feature>.swift hoặc APIService+<Feature>.swift, tránh dồn vào file gốc."
+      ],
+      "relatedNodeIds": [
+        "vbot-app"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-api-auth",
+      "platform": "ios",
+      "path": "VBot/Service/API/Endpoints/APIService+Auth.swift",
+      "layerId": "service_api",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Các API xác thực iOS: đăng nhập, đăng ký, quên mật khẩu OTP và xử lý giới hạn tần suất 429.",
+      "whenToEdit": "Khi thêm hoặc sửa API đăng nhập, đăng ký, OTP hoặc xử lý mã lỗi 429 trên iOS.",
+      "symbols": [
+        {
+          "name": "APIService",
+          "kind": "extension",
+          "role": "Extension chứa các endpoint Auth phía iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-signin-vm"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "ios-token-manager"
+      ],
+      "pitfalls": [
+        "Khi gặp HTTP 429 phải truyền đúng thời gian khóa còn lại về UI đếm ngược."
+      ],
+      "relatedNodeIds": [
+        "auth-forgot-password",
+        "auth-signup",
+        "lock-error-429"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-signin-vm",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/post/SignInViewModel.kt",
+      "layerId": "service_api",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "ViewModel xử lý đăng nhập, kiểm tra yêu cầu 2FA và phát trạng thái LiveData/StateFlow cho SignInFragment trên Android.",
+      "whenToEdit": "Khi sửa luồng gọi API đăng nhập hoặc xử lý response 2FA trên Android.",
+      "symbols": [
+        {
+          "name": "SignInViewModel",
+          "kind": "class",
+          "role": "ViewModel điều phối API đăng nhập Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-api-auth",
+        "ios-vpm-service"
+      ],
+      "dependsOnFileIds": [
+        "and-tfa-session"
+      ],
+      "pitfalls": [
+        "Phải xử lý rollback sạch nếu bước post-init sau đăng nhập (SIP/Socket/Token) thất bại."
+      ],
+      "relatedNodeIds": [
+        "mod-auth",
+        "auth-login-2fa"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-socket-manager",
+      "platform": "ios",
+      "path": "VBot/Service/WebSocket/VBotSocketManager.swift",
+      "layerId": "push_socket",
+      "domain": "app_core",
+      "criticality": "core",
+      "responsibility": "Quản lý kết nối WebSocket thời gian thực trên iOS: xác thực socket, heartbeat/reconnect và phân phát sự kiện tới các handler.",
+      "whenToEdit": "Khi thêm sự kiện WebSocket mới hoặc chỉnh sửa cơ chế reconnect/heartbeat trên iOS.",
+      "symbols": [
+        {
+          "name": "VBotSocketManager",
+          "kind": "class",
+          "role": "Singleton quản lý WebSocket iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-socket-manager"
+      ],
+      "dependsOnFileIds": [
+        "ios-token-manager",
+        "ios-tfa-socket"
+      ],
+      "pitfalls": [
+        "Ngắt kết nối sạch khi logout hoặc đổi dự án để tránh nhận event chéo tài khoản."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "auth-2fa-socket"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-socket-manager",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/SocketManager.kt",
+      "layerId": "push_socket",
+      "domain": "app_core",
+      "criticality": "core",
+      "responsibility": "Quản lý kết nối WebSocket thời gian thực trên Android, xử lý sự kiện tài khoản, cuộc gọi và 2FA.",
+      "whenToEdit": "Khi thêm sự kiện socket mới hoặc sửa logic reconnect trên Android.",
+      "symbols": [
+        {
+          "name": "SocketManager",
+          "kind": "object",
+          "role": "Singleton quản lý WebSocket Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-socket-manager"
+      ],
+      "dependsOnFileIds": [
+        "and-tfa-socket"
+      ],
+      "pitfalls": [
+        "Cần đồng bộ tên event và cấu trúc payload với VBotSocketManager.swift."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "auth-2fa-socket"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-firebase-service",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/firebase/FirebaseService.kt",
+      "layerId": "push_socket",
+      "domain": "calling",
+      "criticality": "core",
+      "responsibility": "Nhận FCM data-only push trên Android: định tuyến cuộc gọi đến (type=3), hủy cuộc gọi (offCall=1), thông báo hệ thống và cập nhật token.",
+      "whenToEdit": "Khi thêm loại push FCM mới, sửa xử lý cuộc gọi đến từ push hoặc đồng bộ FCM token.",
+      "symbols": [
+        {
+          "name": "FirebaseService",
+          "kind": "class",
+          "role": "FirebaseMessagingService tiếp nhận push data-only"
+        },
+        {
+          "name": "onMessageReceived",
+          "kind": "func",
+          "role": "Phân loại type push và gọi VBotRepository.makeInbound khi type == 3"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-app-delegate"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbot-repo",
+        "and-contact-manager"
+      ],
+      "pitfalls": [
+        "Push cuộc gọi đến phải dùng data-only payload (không có notification block) để onMessageReceived luôn chạy khi app killed."
+      ],
+      "relatedNodeIds": [
+        "notifications-push",
+        "noti-push-routing",
+        "call-incoming"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-tfa-session",
+      "platform": "ios",
+      "path": "VBot/Service/TwoFactorSessionManager.swift",
+      "layerId": "storage_auth",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Quản lý phiên challenge xác thực 2 bước (2FA) trên RAM và điều phối luồng xác minh khi đăng nhập trên iOS.",
+      "whenToEdit": "Khi thay đổi cơ chế lưu tạm challenge 2FA hoặc timeout phiên xác thực 2 bước iOS.",
+      "symbols": [
+        {
+          "name": "TwoFactorSessionManager",
+          "kind": "class",
+          "role": "Quản lý trạng thái phiên 2FA trên iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-tfa-session"
+      ],
+      "dependsOnFileIds": [
+        "ios-api-auth",
+        "ios-token-manager"
+      ],
+      "pitfalls": [
+        "Không lưu mật khẩu hay challenge 2FA nhạy cảm xuống UserDefaults không mã hóa."
+      ],
+      "relatedNodeIds": [
+        "mod-auth",
+        "auth-login-2fa",
+        "auth-ram-challenge"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-tfa-session",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/TwoFactorSessionManager.kt",
+      "layerId": "storage_auth",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Quản lý phiên challenge 2FA và trạng thái kiểm tra xác thực 2 bước trên Android.",
+      "whenToEdit": "Khi sửa luồng xử lý phiên 2FA khi đăng nhập hoặc đổi thiết bị trên Android.",
+      "symbols": [
+        {
+          "name": "TwoFactorSessionManager",
+          "kind": "object",
+          "role": "Quản lý trạng thái phiên 2FA trên Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-tfa-session"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Xóa sạch phiên 2FA tạm ngay sau khi hoàn tất đăng nhập hoặc người dùng bấm hủy."
+      ],
+      "relatedNodeIds": [
+        "mod-auth",
+        "auth-login-2fa",
+        "auth-check-2fa"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-tfa-socket",
+      "platform": "ios",
+      "path": "VBot/Service/VbTwoFactorSocketHandler.swift",
+      "layerId": "push_socket",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Lắng nghe sự kiện socket liên quan đến 2FA/đăng xuất thiết bị khác và emit cập nhật sang Mini App Bảo mật trên iOS.",
+      "whenToEdit": "Khi sửa event socket 2FA hoặc cách phát tín hiệu logout/2FA tới Mini App iOS.",
+      "symbols": [
+        {
+          "name": "VbTwoFactorSocketHandler",
+          "kind": "class",
+          "role": "Handler sự kiện WebSocket 2FA phía iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-tfa-socket"
+      ],
+      "dependsOnFileIds": [
+        "ios-socket-manager",
+        "ios-miniapp-service"
+      ],
+      "pitfalls": [
+        "Tránh xử lý lặp sự kiện logout nếu nhiều socket event tới gần nhau."
+      ],
+      "relatedNodeIds": [
+        "auth-2fa-socket",
+        "tfa-socket-event"
+      ],
+      "relatedSdkIds": [
+        "miniapp-ios"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-tfa-socket",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbTwoFactorSocketHandler.kt",
+      "layerId": "push_socket",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Lắng nghe sự kiện socket 2FA trên Android và emit xuống Mini App đang active thông qua MiniAppActiveTracker.",
+      "whenToEdit": "Khi sửa event socket 2FA hoặc luồng emit sang Mini App trên Android.",
+      "symbols": [
+        {
+          "name": "VbTwoFactorSocketHandler",
+          "kind": "object",
+          "role": "Handler sự kiện WebSocket 2FA phía Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-tfa-socket"
+      ],
+      "dependsOnFileIds": [
+        "and-socket-manager",
+        "and-miniapp-active-tracker"
+      ],
+      "pitfalls": [
+        "Kiểm tra app foreground/background khi nhận force logout để điều hướng màn hình an toàn."
+      ],
+      "relatedNodeIds": [
+        "auth-2fa-socket",
+        "tfa-socket-event"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-token-manager",
+      "platform": "ios",
+      "path": "VBot/Service/TokenManager.swift",
+      "layerId": "storage_auth",
+      "domain": "auth",
+      "criticality": "core",
+      "responsibility": "Lưu trữ an toàn Access Token, danh sách tài khoản đã lưu, khôi phục phiên và rollback khi đăng nhập/chuyển tài khoản lỗi trên iOS.",
+      "whenToEdit": "Khi sửa cơ chế lưu token, lưu nhiều tài khoản hoặc rollback phiên iOS.",
+      "symbols": [
+        {
+          "name": "TokenManager",
+          "kind": "class",
+          "role": "Quản lý token và tài khoản đã lưu trên iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-tfa-session"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Mọi thay đổi schema lưu tài khoản cần giữ migration cho user đã nâng cấp từ bản cũ."
+      ],
+      "relatedNodeIds": [
+        "auth-saved-account",
+        "auth-post-init",
+        "auth-rollback"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-contact-db",
+      "platform": "ios",
+      "path": "VBot/Service/Database/UserContactDatabaseHelper.swift",
+      "layerId": "storage_auth",
+      "domain": "contacts",
+      "criticality": "high",
+      "responsibility": "SQLite helper lưu và truy vấn nhanh danh bạ cá nhân cục bộ (phục vụ tra cứu tên người gọi đến và Mini App Danh bạ) trên iOS.",
+      "whenToEdit": "Khi thêm cột bảng danh bạ SQLite, tối ưu query tìm SĐT hoặc migration DB iOS.",
+      "symbols": [
+        {
+          "name": "UserContactDatabaseHelper",
+          "kind": "class",
+          "role": "SQLite CRUD helper cho danh bạ cá nhân iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-contact-db"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Luôn chuẩn hóa số điện thoại (0/+84) trước khi so khớp SĐT khi có cuộc gọi đến."
+      ],
+      "relatedNodeIds": [
+        "mod-contacts",
+        "call-in-raw-log"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-contact-db",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/db/UserContactDatabaseHelper.kt",
+      "layerId": "storage_auth",
+      "domain": "contacts",
+      "criticality": "high",
+      "responsibility": "SQLiteOpenHelper quản lý bảng danh bạ cá nhân cục bộ trên Android.",
+      "whenToEdit": "Khi thay đổi cấu trúc bảng danh bạ SQLite hoặc query tìm kiếm SĐT Android.",
+      "symbols": [
+        {
+          "name": "UserContactDatabaseHelper",
+          "kind": "class",
+          "role": "SQLite helper cho danh bạ cá nhân Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-contact-db"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Tăng DATABASE_VERSION và viết onUpgrade đầy đủ nếu thay đổi cột SQLite."
+      ],
+      "relatedNodeIds": [
+        "mod-contacts",
+        "contact-personal"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-contact-service",
+      "platform": "ios",
+      "path": "VBot/Service/UserContactService.swift",
+      "layerId": "service_api",
+      "domain": "contacts",
+      "criticality": "high",
+      "responsibility": "Đồng bộ danh bạ từ máy lên SQLite và server VBot, xử lý CRUD hàng loạt trên iOS.",
+      "whenToEdit": "Khi sửa logic đồng bộ danh bạ thiết bị hoặc API CRUD danh bạ iOS.",
+      "symbols": [
+        {
+          "name": "UserContactService",
+          "kind": "class",
+          "role": "Service đồng bộ và CRUD danh bạ iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-contact-manager"
+      ],
+      "dependsOnFileIds": [
+        "ios-contact-db",
+        "ios-vpm-service"
+      ],
+      "pitfalls": [
+        "Batch lớn khi đồng bộ danh bạ cần chia chunk để tránh timeout request."
+      ],
+      "relatedNodeIds": [
+        "contact-sync-perm",
+        "ct-device-import",
+        "ct-server-sync"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-contact-manager",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt",
+      "layerId": "service_api",
+      "domain": "contacts",
+      "criticality": "high",
+      "responsibility": "Quản lý đồng bộ danh bạ máy ↔ SQLite ↔ Server và tra cứu caller name cục bộ trên Android.",
+      "whenToEdit": "Khi sửa luồng đồng bộ danh bạ hoặc hàm tìm kiếm tên người gọi từ SQLite Android.",
+      "symbols": [
+        {
+          "name": "UserContactManager",
+          "kind": "object",
+          "role": "Manager điều phối danh bạ trên Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-contact-service"
+      ],
+      "dependsOnFileIds": [
+        "and-contact-db"
+      ],
+      "pitfalls": [
+        "Kiểm tra READ_CONTACTS trước khi đọc ContactsContract để tránh SecurityException."
+      ],
+      "relatedNodeIds": [
+        "contact-personal",
+        "contact-sync-perm"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-ask-permission-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Auth/AskPermissionViewController.swift",
+      "layerId": "permission_util",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Màn hình onboarding xin các quyền cốt lõi (Microphone, Thông báo, Danh bạ) sau khi đăng nhập trên iOS.",
+      "whenToEdit": "Khi bổ sung quyền OS mới lúc onboarding hoặc đổi luồng giải thích quyền trên iOS.",
+      "symbols": [
+        {
+          "name": "AskPermissionViewController",
+          "kind": "class",
+          "role": "Màn hình xin quyền OS sau đăng nhập iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-permission-activity"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "iOS không cho hỏi lại dialog hệ thống nếu đã từ chối; phải dẫn user tới Settings app."
+      ],
+      "relatedNodeIds": [
+        "permissions-diagnostics",
+        "perm-onboarding"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-permission-activity",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/permission/PermissionActivity.kt",
+      "layerId": "permission_util",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Màn hình kiểm tra và xin quyền OS trên Android (RECORD_AUDIO, POST_NOTIFICATIONS Android 13+, FullScreenIntent Android 14+, Battery Optimization).",
+      "whenToEdit": "Khi thêm quyền Android mới theo API level (API 33/34/35) hoặc sửa luồng onboarding quyền.",
+      "symbols": [
+        {
+          "name": "PermissionActivity",
+          "kind": "class",
+          "role": "Activity kiểm tra và hướng dẫn cấp quyền Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-ask-permission-vc"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Android 14+ cần kiểm tra riêng NotificationManager.canUseFullScreenIntent() nếu thiếu sẽ không bung màn hình khóa khi có cuộc gọi đến."
+      ],
+      "relatedNodeIds": [
+        "permissions-diagnostics",
+        "perm-onboarding"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-miniapp-perm-helper",
+      "platform": "ios",
+      "path": "VBot/Utils/Helper/MiniAppPermissionHelper.swift",
+      "layerId": "permission_util",
+      "domain": "miniapp",
+      "criticality": "high",
+      "responsibility": "Kiểm tra quyền RBAC của user (Admin / Member / module permissions) trước khi hiển thị hoặc thực thi action trong Mini App iOS.",
+      "whenToEdit": "Khi thêm mã quyền RBAC mới cho Mini App hoặc đổi luật ẩn/hiện tính năng trên iOS.",
+      "symbols": [
+        {
+          "name": "MiniAppPermissionHelper",
+          "kind": "class",
+          "role": "Helper kiểm tra quyền RBAC Mini App phía iOS"
+        }
+      ],
+      "counterpartFileIds": [
+        "and-miniapp-perm-helper"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Quyền RBAC phải giữ đồng bộ mã quyền giữa iOS, Android và bảng MiniAppPermissionMatrix."
+      ],
+      "relatedNodeIds": [
+        "mod-miniapp-hub"
+      ],
+      "relatedSdkIds": [
+        "miniapp-ios"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-miniapp-perm-helper",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppPermissionHelper.kt",
+      "layerId": "permission_util",
+      "domain": "miniapp",
+      "criticality": "high",
+      "responsibility": "Kiểm tra quyền RBAC tầng Host và tầng action bên trong Mini App trên Android.",
+      "whenToEdit": "Khi thêm mã quyền RBAC mới cho Mini App hoặc đồng bộ điều kiện hiển thị với iOS.",
+      "symbols": [
+        {
+          "name": "MiniAppPermissionHelper",
+          "kind": "object",
+          "role": "Helper kiểm tra quyền RBAC Mini App phía Android"
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-miniapp-perm-helper"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Không hardcode bỏ qua quyền Admin khi mở từ deeplink hay shortcut."
+      ],
+      "relatedNodeIds": [
+        "mod-miniapp-hub"
+      ],
+      "relatedSdkIds": [
+        "miniapp-android"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-project-user-state-repo",
+      "platform": "ios",
+      "path": "VBot/Service/ProjectUserStateRepository.swift",
+      "layerId": "service_api",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Gọi 6 API Project User State (/api/project/get-state và /api/project-user-state-temp/*) kèm tự động refresh token & retry HTTP 401.",
+      "whenToEdit": "Khi thêm endpoint mẫu lý do mới hoặc sửa logic retry 401 của trạng thái nhân sự theo dự án.",
+      "symbols": [
+        {
+          "name": "ProjectUserStateRepositoryProtocol",
+          "kind": "protocol",
+          "role": "Giao diện repository trạng thái theo dự án",
+          "lineHint": 13
+        },
+        {
+          "name": "getState",
+          "kind": "func",
+          "role": "Lấy trạng thái hiện tại của user trong dự án",
+          "lineHint": 14
+        },
+        {
+          "name": "getAllReasons",
+          "kind": "func",
+          "role": "Lấy danh sách mẫu lý do trạng thái",
+          "lineHint": 15
+        },
+        {
+          "name": "setupReason",
+          "kind": "func",
+          "role": "Tạo mới hoặc cập nhật mẫu lý do trạng thái",
+          "lineHint": 24
+        }
+      ],
+      "counterpartFileIds": [
+        "and-project-user-state-repo"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "ios-token-manager"
+      ],
+      "pitfalls": [
+        "Tất cả 6 API đều phải qua executeWithRetry để tự refresh token khi HTTP 401."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet",
+        "as-manage-reason-templates"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-project-user-state-repo",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/repository/ProjectUserStateRepository.kt",
+      "layerId": "service_api",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Gọi 6 API Project User State trên Android thông qua AuthApiService và OkHttp TokenAuthenticator.",
+      "whenToEdit": "Khi sửa API lấy trạng thái dự án hoặc CRUD mẫu lý do trên Android.",
+      "symbols": [
+        {
+          "name": "ProjectUserStateRepository",
+          "kind": "class",
+          "role": "Repository trạng thái dự án & mẫu lý do",
+          "lineHint": 18
+        },
+        {
+          "name": "getProjectState",
+          "kind": "func",
+          "role": "Tải trạng thái theo projectCode & uid",
+          "lineHint": 37
+        },
+        {
+          "name": "getAllReasons",
+          "kind": "func",
+          "role": "Tải danh sách mẫu lý do dự án",
+          "lineHint": 44
+        },
+        {
+          "name": "setupReason",
+          "kind": "func",
+          "role": "Tạo hoặc sửa mẫu lý do trạng thái",
+          "lineHint": 70
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-project-user-state-repo"
+      ],
+      "dependsOnFileIds": [
+        "and-user-state-holder"
+      ],
+      "pitfalls": [
+        "Dùng AuthApiService qua OkHttp client gắn TokenAuthenticator để tự retry HTTP 401."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet",
+        "as-manage-reason-templates"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-user-state-holder",
+      "platform": "ios",
+      "path": "VBot/Service/VbUserStateHolder.swift",
+      "layerId": "push_socket",
+      "domain": "account",
+      "criticality": "core",
+      "responsibility": "Giữ cache trạng thái làm việc theo project_code, gửi WebSocket vbot.state đợi ACK 10s, hẹn giờ Auto-Resume và reset khi đổi dự án.",
+      "whenToEdit": "Khi thay đổi vòng đời đồng bộ trạng thái agent, xử lý UPDATE_STATE hoặc logic reconnect socket.",
+      "symbols": [
+        {
+          "name": "VbUserStateSocketTransport",
+          "kind": "protocol",
+          "role": "Transport trừu tượng gửi gói vbot.state qua socket",
+          "lineHint": 10
+        },
+        {
+          "name": "sendPureSipUserState",
+          "kind": "func",
+          "role": "Fallback gửi state cho tài khoản SIP thuần",
+          "lineHint": 14
+        }
+      ],
+      "counterpartFileIds": [
+        "and-user-state-holder"
+      ],
+      "dependsOnFileIds": [
+        "ios-socket-manager",
+        "ios-server-time-utils",
+        "ios-project-user-state-repo"
+      ],
+      "pitfalls": [
+        "Luôn lọc UPDATE_STATE theo project_code và giữ nguyên trường name/description/resume_at nếu gói rút gọn không chứa key."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-set-status",
+        "as-auto-resume-reconnect",
+        "as-realtime-sync"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-user-state-holder",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+      "layerId": "push_socket",
+      "domain": "account",
+      "criticality": "core",
+      "responsibility": "Quản lý state agent theo project_code bằng StateFlow/SharedFlow, đợi PendingStateAck 10s, Auto-Resume và khử echo 4s trên Android.",
+      "whenToEdit": "Khi sửa xử lý UPDATE_STATE, ACK vbot.state hoặc reset trạng thái khi chuyển dự án.",
+      "symbols": [
+        {
+          "name": "VbUserStateHolder",
+          "kind": "object",
+          "role": "Singleton holder trạng thái làm việc theo dự án",
+          "lineHint": 40
+        },
+        {
+          "name": "PendingStateAck",
+          "kind": "class",
+          "role": "Theo dõi ACK từ vbot.state",
+          "lineHint": 57
+        },
+        {
+          "name": "matchesPendingUpdateState",
+          "kind": "func",
+          "role": "Đối soát broadcast UPDATE_STATE với thao tác đang chờ",
+          "lineHint": 68
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-user-state-holder"
+      ],
+      "dependsOnFileIds": [
+        "and-socket-manager",
+        "and-server-time-utils"
+      ],
+      "pitfalls": [
+        "Phân biệt JSONObject.has(...) với giá trị null để không làm mất lý do/giờ hẹn khi server gửi broadcast rút gọn."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-set-status",
+        "as-auto-resume-reconnect",
+        "as-realtime-sync"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-user-status-bs",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/ProjectAccount/UserStatusAndDeviceBottomSheetViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Bottom sheet chọn trạng thái (Trực tuyến / Vắng mặt / Không làm phiền), lý do, thời gian hẹn giờ và thiết bị nhận cuộc gọi trên iOS.",
+      "whenToEdit": "Khi thay đổi UI chọn trạng thái/lý do, 1-click note UX hoặc chip preset hẹn giờ iOS.",
+      "symbols": [
+        {
+          "name": "UserStatusAndDeviceBottomSheetViewController",
+          "kind": "class",
+          "role": "Bottom sheet cấu hình trạng thái & thiết bị nhận gọi iOS",
+          "lineHint": 13
+        },
+        {
+          "name": "StatusTone",
+          "kind": "enum",
+          "role": "Bảng màu/tone chuẩn Web theo từng trạng thái",
+          "lineHint": 22
+        }
+      ],
+      "counterpartFileIds": [
+        "and-user-status-bs"
+      ],
+      "dependsOnFileIds": [
+        "ios-user-state-holder",
+        "ios-project-user-state-repo"
+      ],
+      "pitfalls": [
+        "Không gửi socket ngay khi user mới chạm Vắng mặt/DND — phải đợi xác nhận form hợp lệ."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet",
+        "as-set-status"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-user-status-bs",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/UserStatusAndDeviceBS.kt",
+      "layerId": "ui_screen",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Bottom sheet chọn trạng thái, lý do, 1-click note, hẹn giờ (<1m countdown) và thiết bị nhận gọi trên Android.",
+      "whenToEdit": "Khi sửa UI chọn trạng thái hoặc thiết bị nhận gọi trong UserStatusAndDeviceBS.",
+      "symbols": [
+        {
+          "name": "UserStatusAndDeviceBS",
+          "kind": "class",
+          "role": "BottomSheetDialogFragment trạng thái & thiết bị Android",
+          "lineHint": 48
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-user-status-bs"
+      ],
+      "dependsOnFileIds": [
+        "and-user-state-holder",
+        "and-custom-state-config-store",
+        "and-user-status-sync"
+      ],
+      "pitfalls": [
+        "Dùng BoundedReasonScrollView để tránh cuộn bottom sheet xung đột với danh sách chip."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet",
+        "as-set-status"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-state-reason-manage-bs",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/ProjectAccount/StateReasonManageBottomSheetViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Màn hình CRUD mẫu lý do trạng thái dành cho Admin / Trưởng nhóm dự án trên iOS.",
+      "whenToEdit": "Khi sửa giao diện thêm/sửa/xóa mẫu lý do trạng thái trên iOS.",
+      "symbols": [
+        {
+          "name": "StateReasonManageBottomSheetViewController",
+          "kind": "class",
+          "role": "Bottom sheet quản lý mẫu lý do trạng thái iOS",
+          "lineHint": 10
+        }
+      ],
+      "counterpartFileIds": [
+        "and-state-reason-manage-bs"
+      ],
+      "dependsOnFileIds": [
+        "ios-project-user-state-repo"
+      ],
+      "pitfalls": [
+        "Chỉ hiển thị cho isManager (Admin hoặc projectUserUid == projectCode)."
+      ],
+      "relatedNodeIds": [
+        "as-manage-reason-templates"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-state-reason-manage-bs",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonManageBS.kt",
+      "layerId": "ui_screen",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Bottom sheet CRUD mẫu lý do trạng thái dành cho Admin / Trưởng nhóm trên Android.",
+      "whenToEdit": "Khi sửa luồng thêm/sửa/xóa hoặc tìm kiếm debounce 300ms mẫu lý do Android.",
+      "symbols": [
+        {
+          "name": "StateReasonManageBS",
+          "kind": "class",
+          "role": "Bottom sheet quản lý mẫu lý do trạng thái Android",
+          "lineHint": 40
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-state-reason-manage-bs"
+      ],
+      "dependsOnFileIds": [
+        "and-project-user-state-repo"
+      ],
+      "pitfalls": [
+        "Nếu xóa mẫu đang mở trên form sửa phải đóng form và reload chip ở bảng cha."
+      ],
+      "relatedNodeIds": [
+        "as-manage-reason-templates"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-custom-state-config-store",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CustomUserStateConfigStore.kt",
+      "layerId": "storage_auth",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Lưu trữ và nạp cấu hình tùy chỉnh danh mục lý do trạng thái cá nhân/dự án (custom config) trên Android.",
+      "whenToEdit": "Khi thay đổi cách lưu hoặc hợp nhất cấu hình lý do tùy chỉnh trạng thái user.",
+      "symbols": [
+        {
+          "name": "CustomUserStateConfigStore",
+          "kind": "object",
+          "role": "Store cấu hình lý do trạng thái tùy chỉnh",
+          "lineHint": 31
+        },
+        {
+          "name": "loadAsync",
+          "kind": "func",
+          "role": "Nạp bất đồng bộ cấu hình lý do đã lưu",
+          "lineHint": 153
+        },
+        {
+          "name": "saveReasonCategory",
+          "kind": "func",
+          "role": "Lưu cấu hình danh mục lý do",
+          "lineHint": 220
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-user-status-bs"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Phải tách scope lưu trữ theo uid và projectCode để không lẫn khi chuyển tài khoản/dự án."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet",
+        "as-set-status"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-user-status-sync",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusDeviceSyncManager.kt",
+      "layerId": "service_api",
+      "domain": "account",
+      "criticality": "high",
+      "responsibility": "Điều phối đồng bộ song song trạng thái làm việc và danh sách thiết bị nhận cuộc gọi giữa UI và Repository/Socket Android.",
+      "whenToEdit": "Khi sửa luồng phối hợp đồng bộ trạng thái & device inbound từ server/socket trên Android.",
+      "symbols": [
+        {
+          "name": "UserStatusDeviceSyncCoordinator",
+          "kind": "class",
+          "role": "Coordinator đồng bộ trạng thái & thiết bị",
+          "lineHint": 52
+        },
+        {
+          "name": "StateSyncPayload",
+          "kind": "class",
+          "role": "Payload chuẩn hóa khi đồng bộ state",
+          "lineHint": 72
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-user-state-holder"
+      ],
+      "dependsOnFileIds": [
+        "and-user-state-holder",
+        "and-project-user-state-repo"
+      ],
+      "pitfalls": [
+        "Giữ nguyên cơ chế deduplicate kết quả đồng bộ để tránh bắn Toast trùng."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-server-time-utils",
+      "platform": "ios",
+      "path": "VBot/Utils/Helper/ServerTimeUtils.swift",
+      "layerId": "permission_util",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Bù trừ múi giờ +7h (25_200_000ms) từ backend và tính số phút/giây còn lại (<1m countdown) cho trạng thái hẹn giờ trên iOS.",
+      "whenToEdit": "Khi thay đổi định dạng timestamp từ backend hoặc cách hiển thị đếm ngược giờ hẹn.",
+      "symbols": [
+        {
+          "name": "ServerTimeUtils",
+          "kind": "enum",
+          "role": "Tiện ích xử lý mốc thời gian +7h của server",
+          "lineHint": 10
+        },
+        {
+          "name": "serverTimestampToUtcMs",
+          "kind": "func",
+          "role": "Quy đổi timestamp server về UTC epoch ms",
+          "lineHint": 35
+        },
+        {
+          "name": "computeRemainingMinutes",
+          "kind": "func",
+          "role": "Tính số phút còn lại trước khi tự bật Online",
+          "lineHint": 57
+        }
+      ],
+      "counterpartFileIds": [
+        "and-server-time-utils"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Backend trả timestamp đã cộng sẵn +7h, phải trừ 25_200_000ms để không bị lệch múi giờ lần hai."
+      ],
+      "relatedNodeIds": [
+        "as-auto-resume-reconnect"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-server-time-utils",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ServerTimeUtils.kt",
+      "layerId": "permission_util",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Bù trừ múi giờ +7h và tính phút/giây còn lại (<1m countdown) cho Auto-Resume trên Android.",
+      "whenToEdit": "Khi cần đồng bộ công thức tính thời gian server hoặc format đồng hồ đếm ngược.",
+      "symbols": [
+        {
+          "name": "ServerTimeUtils",
+          "kind": "object",
+          "role": "Helper chuẩn hóa timestamp +7h trên Android",
+          "lineHint": 10
+        },
+        {
+          "name": "serverTimestampToUtcMs",
+          "kind": "func",
+          "role": "Quy đổi timestamp server về UTC epoch ms",
+          "lineHint": 26
+        },
+        {
+          "name": "computeRemainingSeconds",
+          "kind": "func",
+          "role": "Tính giây còn lại phục vụ đếm ngược <1m",
+          "lineHint": 45
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-server-time-utils"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Giữ nguyên hằng số bù trừ 25_200_000ms khớp 100% với ServerTimeUtils.swift."
+      ],
+      "relatedNodeIds": [
+        "as-auto-resume-reconnect"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-global-search-helper",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Search/GlobalSearchHelper.swift",
+      "layerId": "permission_util",
+      "domain": "app_core",
+      "criticality": "high",
+      "responsibility": "Chuẩn hóa từ khóa tìm kiếm, dựng tham số tìm khách hàng CRM và gói launch mở chi tiết Khách hàng / Thành viên trên iOS.",
+      "whenToEdit": "Khi sửa quy tắc chuẩn hóa query, trường tìm kiếm CRM hoặc payload mở chi tiết từ tìm kiếm iOS.",
+      "symbols": [
+        {
+          "name": "GlobalSearchHelper",
+          "kind": "enum",
+          "role": "Helper dựng query CRM & launch context tìm kiếm",
+          "lineHint": 76
+        },
+        {
+          "name": "normalizeForSearch",
+          "kind": "func",
+          "role": "Chuẩn hóa chuỗi tìm kiếm không dấu/khoảng trắng",
+          "lineHint": 77
+        },
+        {
+          "name": "buildCRMCustomerFieldParams",
+          "kind": "func",
+          "role": "Sinh tham số lọc field CRM cho API khách hàng",
+          "lineHint": 114
+        }
+      ],
+      "counterpartFileIds": [
+        "and-global-search-helper"
+      ],
+      "dependsOnFileIds": [
+        "ios-api-minicrm"
+      ],
+      "pitfalls": [
+        "Phải giữ logic buildCRMCustomerFieldParams khớp với GlobalSearchHelper.kt trên Android."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-global-search-helper",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/GlobalSearchHelper.kt",
+      "layerId": "permission_util",
+      "domain": "app_core",
+      "criticality": "high",
+      "responsibility": "Chuẩn hóa từ khóa, dựng filter CRM API và extraData mở chi tiết Khách hàng/Thành viên trong Global Search Android.",
+      "whenToEdit": "Khi sửa cách ghép filter CRM hoặc hành vi bấm kết quả tìm kiếm trên Android.",
+      "symbols": [
+        {
+          "name": "GlobalSearchHelper",
+          "kind": "object",
+          "role": "Helper tìm kiếm toàn cục Android",
+          "lineHint": 88
+        },
+        {
+          "name": "normalizeForSearch",
+          "kind": "func",
+          "role": "Chuẩn hóa chuỗi tìm kiếm",
+          "lineHint": 92
+        },
+        {
+          "name": "buildCrmCustomerFieldSearch",
+          "kind": "func",
+          "role": "Sinh bộ lọc field tìm khách hàng CRM",
+          "lineHint": 102
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-global-search-helper"
+      ],
+      "dependsOnFileIds": [
+        "and-search-customer-crm-vm"
+      ],
+      "pitfalls": [
+        "Cập nhật đồng thời GlobalSearchHelper.swift nếu đổi khóa extraData mở Mini App chi tiết."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-search-customer-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Search/SearchCustomerViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "app_core",
+      "criticality": "normal",
+      "responsibility": "Tab tìm kiếm Khách hàng qua CRM API trong màn hình Tìm kiếm toàn cục iOS.",
+      "whenToEdit": "Khi sửa UI danh sách kết quả khách hàng hoặc phân trang loadMore trên iOS.",
+      "symbols": [
+        {
+          "name": "SearchCustomerViewController",
+          "kind": "class",
+          "role": "Controller hiển thị kết quả tìm khách hàng CRM",
+          "lineHint": 13
+        },
+        {
+          "name": "searchData",
+          "kind": "func",
+          "role": "Kích hoạt truy vấn CRM theo từ khóa mới",
+          "lineHint": 97
+        },
+        {
+          "name": "loadMore",
+          "kind": "func",
+          "role": "Tải thêm trang kết quả khách hàng",
+          "lineHint": 169
+        }
+      ],
+      "counterpartFileIds": [
+        "and-search-customer-frag"
+      ],
+      "dependsOnFileIds": [
+        "ios-global-search-helper",
+        "ios-api-minicrm"
+      ],
+      "pitfalls": [
+        "Hủy request cũ hoặc đối chiếu keyword mới nhất để tránh race condition khi gõ nhanh."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-search-customer-frag",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchCustomerFragment.kt",
+      "layerId": "ui_screen",
+      "domain": "app_core",
+      "criticality": "normal",
+      "responsibility": "Fragment hiển thị kết quả tìm khách hàng CRM trong SearchAllFullActivity Android.",
+      "whenToEdit": "Khi sửa giao diện tab Khách hàng CRM hoặc thao tác bấm gọi/mở chi tiết trên Android.",
+      "symbols": [
+        {
+          "name": "SearchCustomerFragment",
+          "kind": "class",
+          "role": "Fragment kết quả tìm kiếm Khách hàng CRM",
+          "lineHint": 29
+        },
+        {
+          "name": "onSearchQueryChanged",
+          "kind": "func",
+          "role": "Nhận từ khóa mới và gọi SearchCustomerCrmViewModel",
+          "lineHint": 75
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-search-customer-vc"
+      ],
+      "dependsOnFileIds": [
+        "and-global-search-helper",
+        "and-search-customer-crm-vm"
+      ],
+      "pitfalls": [
+        "Dọn adapter/coroutine khi onDestroyView để tránh rò rỉ bộ nhớ."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-search-member-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Search/SearchMemberViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "app_core",
+      "criticality": "normal",
+      "responsibility": "Tab tìm kiếm Thành viên trong dự án (mới bổ sung đồng bộ với Android) trên iOS.",
+      "whenToEdit": "Khi sửa UI lọc/hiển thị thành viên dự án hoặc thao tác gọi nội bộ từ Search iOS.",
+      "symbols": [
+        {
+          "name": "SearchMemberViewController",
+          "kind": "class",
+          "role": "Controller tab tìm kiếm Thành viên trên iOS",
+          "lineHint": 10
+        },
+        {
+          "name": "loadMembers",
+          "kind": "func",
+          "role": "Tải danh sách thành viên dự án",
+          "lineHint": 130
+        },
+        {
+          "name": "applyFilter",
+          "kind": "func",
+          "role": "Lọc thành viên theo từ khóa chuẩn hóa",
+          "lineHint": 157
+        }
+      ],
+      "counterpartFileIds": [
+        "and-search-member-frag"
+      ],
+      "dependsOnFileIds": [
+        "ios-global-search-helper"
+      ],
+      "pitfalls": [
+        "Chặn tự gọi chính mình khi hiển thị hành động gọi tới thành viên hiện tại."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-search-member-frag",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/SearchMemberFragment.kt",
+      "layerId": "ui_screen",
+      "domain": "app_core",
+      "criticality": "normal",
+      "responsibility": "Fragment tìm kiếm Thành viên dự án trong SearchAllFullActivity Android.",
+      "whenToEdit": "Khi sửa bộ lọc thành viên hoặc adapter kết quả tìm thành viên Android.",
+      "symbols": [
+        {
+          "name": "SearchMemberFragment",
+          "kind": "class",
+          "role": "Fragment tab tìm kiếm Thành viên Android",
+          "lineHint": 28
+        },
+        {
+          "name": "onSearchQueryChanged",
+          "kind": "func",
+          "role": "Cập nhật danh sách lọc thành viên theo query",
+          "lineHint": 67
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-search-member-vc"
+      ],
+      "dependsOnFileIds": [
+        "and-global-search-helper"
+      ],
+      "pitfalls": [
+        "Đồng bộ tiêu chí lọc SĐT/extension/tên với GlobalSearchHelper."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-api-minicrm",
+      "platform": "ios",
+      "path": "VBot/Service/API/Endpoints/APIService+MiniCRM.swift",
+      "layerId": "service_api",
+      "domain": "app_core",
+      "criticality": "high",
+      "responsibility": "Cache trường động CRM (CRMFieldCache) và gọi API tìm kiếm khách hàng MiniCRM trên iOS.",
+      "whenToEdit": "Khi đổi endpoint tìm khách hàng CRM hoặc cấu trúc cache trường động CRM trên iOS.",
+      "symbols": [
+        {
+          "name": "CRMFieldCache",
+          "kind": "enum",
+          "role": "Cache danh sách field CRM theo dự án",
+          "lineHint": 9
+        },
+        {
+          "name": "APIService",
+          "kind": "extension",
+          "role": "Extension API MiniCRM",
+          "lineHint": 36
+        },
+        {
+          "name": "loadCRMFieldsCache",
+          "kind": "func",
+          "role": "Nạp cache trường khách hàng CRM",
+          "lineHint": 37
+        }
+      ],
+      "counterpartFileIds": [
+        "and-search-customer-crm-vm"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service"
+      ],
+      "pitfalls": [
+        "Phải clear CRMFieldCache khi đổi dự án hoặc đăng xuất."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-search-customer-crm-vm",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/SearchCustomerCrmViewModel.kt",
+      "layerId": "service_api",
+      "domain": "app_core",
+      "criticality": "high",
+      "responsibility": "ViewModel tìm kiếm khách hàng qua CRM API, hủy request cũ và xử lý envelope lỗi CRM trên Android.",
+      "whenToEdit": "Khi sửa API tìm kiếm khách hàng CRM hoặc cơ chế debounce/cancel trên Android.",
+      "symbols": [
+        {
+          "name": "SearchCustomerCrmViewModel",
+          "kind": "class",
+          "role": "ViewModel tìm khách hàng CRM",
+          "lineHint": 21
+        },
+        {
+          "name": "cancelActiveSearch",
+          "kind": "func",
+          "role": "Hủy job tìm kiếm đang chạy khi user gõ tiếp",
+          "lineHint": 43
+        },
+        {
+          "name": "searchCustomers",
+          "kind": "func",
+          "role": "Thực thi tìm khách hàng CRM và trả SearchResult",
+          "lineHint": 48
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-api-minicrm"
+      ],
+      "dependsOnFileIds": [
+        "and-global-search-helper"
+      ],
+      "pitfalls": [
+        "Luôn gọi cancelActiveSearch() trước khi tạo query mới để không ghi đè kết quả cũ."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-dialpad-resolver",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/CallVC/MainDialPad/DialPadCallResolver.swift",
+      "layerId": "permission_util",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Phân giải số nhập từ Dialpad (thành viên, team extension, danh bạ), format chuỗi quay số và chặn tự gọi chính mình trên iOS.",
+      "whenToEdit": "Khi sửa quy tắc nhận diện số máy lẻ nội bộ, chặn self-call hoặc format target SIP từ bàn phím iOS.",
+      "symbols": [
+        {
+          "name": "DialPadCallResolver",
+          "kind": "enum",
+          "role": "Resolver phân giải đích gọi từ bàn phím iOS",
+          "lineHint": 52
+        },
+        {
+          "name": "isCurrentUserMember",
+          "kind": "func",
+          "role": "Kiểm tra số đang gọi có phải chính user hiện tại",
+          "lineHint": 56
+        },
+        {
+          "name": "formatDialInput",
+          "kind": "func",
+          "role": "Chuẩn hóa chuỗi số nhập trên bàn phím",
+          "lineHint": 83
+        }
+      ],
+      "counterpartFileIds": [
+        "and-dialpad-resolver"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-callout"
+      ],
+      "pitfalls": [
+        "Phải chặn self-calling trước khi gửi lệnh PJSIP INVITE."
+      ],
+      "relatedNodeIds": [
+        "call-outgoing",
+        "call-out-start"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-dialpad-resolver",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/DialPadCallResolver.kt",
+      "layerId": "permission_util",
+      "domain": "calling",
+      "criticality": "high",
+      "responsibility": "Phân giải số máy lẻ thành viên/nhóm, chuẩn hóa SĐT và chặn tự gọi chính mình trên Dialpad Android.",
+      "whenToEdit": "Khi sửa logic khớp extension thành viên/team hoặc chặn self-calling từ NumberPadActivity.",
+      "symbols": [
+        {
+          "name": "DialPadResolvedTarget",
+          "kind": "class",
+          "role": "Sealed class kết quả phân giải (Member/SelfMember/Team/Contact)",
+          "lineHint": 26
+        },
+        {
+          "name": "SelfMember",
+          "kind": "class",
+          "role": "Trạng thái chặn tự gọi chính mình",
+          "lineHint": 34
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-dialpad-resolver"
+      ],
+      "dependsOnFileIds": [
+        "sdk-and-vbot-repo"
+      ],
+      "pitfalls": [
+        "Giữ đồng bộ logic nhận diện SelfMember và lọc lag search với DialPadCallResolver.swift."
+      ],
+      "relatedNodeIds": [
+        "call-outgoing",
+        "call-out-start"
+      ],
+      "relatedSdkIds": [
+        "call-android-private"
+      ],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-realm-encryption-helper",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/security/RealmEncryptionHelper.kt",
+      "layerId": "storage_auth",
+      "domain": "auth",
+      "criticality": "core",
+      "responsibility": "Sinh và bảo vệ khóa mã hóa 64-byte cho Realm DB và di trú Realm chưa mã hóa sang Realm mã hóa trên Android.",
+      "whenToEdit": "Khi chạm tới cấu hình RealmConfiguration, xóa mật khẩu plaintext khỏi InforUser hoặc migration DB.",
+      "symbols": [
+        {
+          "name": "RealmEncryptionHelper",
+          "kind": "object",
+          "role": "Helper quản lý khóa mã hóa và di trú Realm DB",
+          "lineHint": 20
+        },
+        {
+          "name": "getOrCreateEncryptionKey",
+          "kind": "func",
+          "role": "Lấy hoặc tạo khóa AES-512 trong Keystore/EncryptedPrefs",
+          "lineHint": 56
+        },
+        {
+          "name": "initEncryptedRealm",
+          "kind": "func",
+          "role": "Khởi tạo RealmConfiguration có encryptionKey",
+          "lineHint": 90
+        },
+        {
+          "name": "migrateUnencryptedRealmIfNeeded",
+          "kind": "func",
+          "role": "Di trú dữ liệu từ file Realm cũ chưa mã hóa",
+          "lineHint": 134
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-token-manager"
+      ],
+      "dependsOnFileIds": [
+        "and-legacy-prefs-migration"
+      ],
+      "pitfalls": [
+        "Không đổi tên key prefs hoặc bỏ qua bước sanitizeInforUserCredentials khi nâng cấp app."
+      ],
+      "relatedNodeIds": [
+        "auth-saved-account",
+        "sa-prompt-save"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-legacy-prefs-migration",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/security/LegacyPrefsMigrationHelper.kt",
+      "layerId": "storage_auth",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Di trú credentials từ SharedPreferences cũ dạng plaintext sang EncryptedSharedPreferences và xóa sạch bản cũ.",
+      "whenToEdit": "Khi bổ sung khóa nhạy cảm mới vào EncryptedSharedPreferences hoặc sửa migration nâng cấp phiên bản.",
+      "symbols": [
+        {
+          "name": "LegacyPrefsMigrationHelper",
+          "kind": "object",
+          "role": "Helper di trú và xóa plaintext credentials cũ",
+          "lineHint": 22
+        },
+        {
+          "name": "migrateAndPurgePlaintextCredentials",
+          "kind": "func",
+          "role": "Chuyển key sang EncryptedPrefs và purge bản plaintext",
+          "lineHint": 30
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-token-manager"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Đảm bảo migration idempotent — chạy lại nhiều lần lúc khởi động app không làm mất dữ liệu."
+      ],
+      "relatedNodeIds": [
+        "auth-saved-account",
+        "sa-prompt-save"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-spqrcode-data",
+      "platform": "ios",
+      "path": "VBot/Service/SPQRCode/SPQRCodeData.swift",
+      "layerId": "permission_util",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Tạo và phân giải payload mã QR thống nhất (hỗ trợ cả white-label appName lẫn 'VBot') trên iOS.",
+      "whenToEdit": "Khi thay đổi định dạng chuỗi QR VBot ID / VBot Project hoặc hỗ trợ app white-label mới.",
+      "symbols": [
+        {
+          "name": "SPQRCodeData",
+          "kind": "enum",
+          "role": "Parser & builder payload QR iOS",
+          "lineHint": 28
+        },
+        {
+          "name": "generateString",
+          "kind": "func",
+          "role": "Sinh chuỗi QR chuẩn",
+          "lineHint": 63
+        },
+        {
+          "name": "parse",
+          "kind": "func",
+          "role": "Phân tích chuỗi QR an toàn theo ':' và candidateLabels",
+          "lineHint": 76
+        }
+      ],
+      "counterpartFileIds": [
+        "and-scan-qr-helper"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Luôn hỗ trợ cả tiền tố 'VBot' lẫn appName white-label khi parse."
+      ],
+      "relatedNodeIds": [
+        "qr-code-hub",
+        "qr-scan-source"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-scan-qr-helper",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/qrcode/ScanQRCodeHelper.kt",
+      "layerId": "permission_util",
+      "domain": "account",
+      "criticality": "normal",
+      "responsibility": "Phân giải payload QR an toàn theo dấu ':' và xác định quyền Camera/Storage khi quét QR trên Android.",
+      "whenToEdit": "Khi sửa quy tắc đọc payload QR hoặc kiểm tra quyền quét mã trên Android.",
+      "symbols": [
+        {
+          "name": "ScanQRCodeHelper",
+          "kind": "object",
+          "role": "Helper phân tích QR payload & quyền Camera Android",
+          "lineHint": 9
+        },
+        {
+          "name": "QrPayload",
+          "kind": "class",
+          "role": "Sealed class phân loại VBotId / VBotProject / URL",
+          "lineHint": 29
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-spqrcode-data"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Không cắt cứng theo vị trí chuỗi; luôn tách an toàn theo ':' để hỗ trợ white-label."
+      ],
+      "relatedNodeIds": [
+        "qr-code-hub",
+        "qr-scan-source"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-sso-signin-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Auth/SignIn/SsoSignInViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Màn hình đăng nhập tài khoản SSO bên thứ 3 (VbM-849) trên iOS: check-exist, auto-register, token và chuyển 2FA không lưu mật khẩu.",
+      "whenToEdit": "Khi sửa giao diện nhập tài khoản SSO hoặc luồng chuyển sang TwoFactorLoginViewController từ SSO trên iOS.",
+      "symbols": [
+        {
+          "name": "SsoSignInViewController",
+          "kind": "class",
+          "role": "Controller đăng nhập SSO iOS",
+          "lineHint": 15
+        },
+        {
+          "name": "setupUI",
+          "kind": "func",
+          "role": "Dựng form nhập tài khoản SSO",
+          "lineHint": 197
+        }
+      ],
+      "counterpartFileIds": [
+        "and-sso-signin-frag"
+      ],
+      "dependsOnFileIds": [
+        "ios-api-sso",
+        "ios-sso-models"
+      ],
+      "pitfalls": [
+        "Xóa sạch ô mật khẩu ngay khi server trả two_factor_required = true; không bật autofill password."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-token-mfa"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-sso-signin-frag",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/login/SsoSignInFragment.kt",
+      "layerId": "ui_screen",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Fragment đăng nhập SSO bên thứ 3 (VbM-849) trên Android: gọi SsoLoginViewModel, tắt autofill và chuyển TwoFactorLoginFragment (promptSaveAccount=false).",
+      "whenToEdit": "Khi sửa UI nhập tài khoản SSO hoặc xử lý kết quả 2FA SSO trên Android.",
+      "symbols": [
+        {
+          "name": "SsoSignInFragment",
+          "kind": "class",
+          "role": "Fragment đăng nhập SSO Android",
+          "lineHint": 40
+        },
+        {
+          "name": "newInstance",
+          "kind": "func",
+          "role": "Khởi tạo fragment với thông tin SsoProvider",
+          "lineHint": 45
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-sso-signin-vc"
+      ],
+      "dependsOnFileIds": [
+        "and-sso-login-vm",
+        "and-sso-login-policy"
+      ],
+      "pitfalls": [
+        "Đặt importantForAutofill=no cho ô mật khẩu SSO và truyền promptSaveAccount=false sang TwoFactorLoginFragment."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-token-mfa"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-sso-provider-vc",
+      "platform": "ios",
+      "path": "VBot/Controller/NewController/Auth/SignIn/SsoProviderSelectionViewController.swift",
+      "layerId": "ui_screen",
+      "domain": "auth",
+      "criticality": "normal",
+      "responsibility": "Màn hình chọn cổng SSO khi hệ thống có từ 2 cổng SSO trở lên trên iOS.",
+      "whenToEdit": "Khi sửa giao diện chọn danh sách cổng SSO hoặc phân nhánh SAML/OIDC Phase 2 trên iOS.",
+      "symbols": [
+        {
+          "name": "SsoProviderSelectionViewController",
+          "kind": "class",
+          "role": "Controller danh sách cổng SSO iOS",
+          "lineHint": 12
+        },
+        {
+          "name": "SsoProviderCell",
+          "kind": "class",
+          "role": "Cell hiển thị thông tin từng cổng SSO",
+          "lineHint": 107
+        }
+      ],
+      "counterpartFileIds": [
+        "and-sso-provider-bs"
+      ],
+      "dependsOnFileIds": [
+        "ios-sso-models",
+        "ios-sso-signin-vc"
+      ],
+      "pitfalls": [
+        "Nếu danh sách chỉ có 1 cổng thì mở thẳng SsoSignInViewController."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-get-providers"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-sso-provider-bs",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/select/SsoProviderBottomSheet.kt",
+      "layerId": "ui_screen",
+      "domain": "auth",
+      "criticality": "normal",
+      "responsibility": "Bottom sheet chọn cổng SSO khi có >= 2 cổng SSO trên Android.",
+      "whenToEdit": "Khi sửa UI danh sách cổng SSO hoặc callback chọn cổng trên Android.",
+      "symbols": [
+        {
+          "name": "SsoProviderBottomSheet",
+          "kind": "class",
+          "role": "BottomSheet chọn cổng SSO Android",
+          "lineHint": 17
+        },
+        {
+          "name": "onSelectSsoProvider",
+          "kind": "func",
+          "role": "Callback trả cổng SSO đã chọn",
+          "lineHint": 20
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-sso-provider-vc"
+      ],
+      "dependsOnFileIds": [
+        "and-get-all-sso-vm",
+        "and-sso-signin-frag"
+      ],
+      "pitfalls": [
+        "Ẩn nút SSO ở LoginNewActivity khi GET /api/sso/get-all rỗng hoặc lỗi."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-get-providers"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-api-sso",
+      "platform": "ios",
+      "path": "VBot/Service/API/Endpoints/APIService+SSO.swift",
+      "layerId": "service_api",
+      "domain": "auth",
+      "criticality": "core",
+      "responsibility": "Các API SSO trên iOS: get-all, check-exist, User/Register và POST /token (type_account=8, mật khẩu thô).",
+      "whenToEdit": "Khi thay đổi payload/mã lỗi API SSO trên iOS.",
+      "symbols": [
+        {
+          "name": "SsoLoginResult",
+          "kind": "enum",
+          "role": "Kết quả xác thực SSO (thành công / 2FA / lỗi)",
+          "lineHint": 14
+        },
+        {
+          "name": "APIService",
+          "kind": "extension",
+          "role": "Extension API SSO iOS",
+          "lineHint": 19
+        },
+        {
+          "name": "getAllSsoProviders",
+          "kind": "func",
+          "role": "Lấy danh sách cổng SSO",
+          "lineHint": 72
+        }
+      ],
+      "counterpartFileIds": [
+        "and-sso-login-vm",
+        "and-get-all-sso-vm"
+      ],
+      "dependsOnFileIds": [
+        "ios-vpm-service",
+        "ios-sso-models"
+      ],
+      "pitfalls": [
+        "Tuyệt đối không băm SHA-256 mật khẩu SSO và phải che password/sso_code khỏi HTTP log."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-get-providers",
+        "sso-check-register",
+        "sso-token-mfa"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-sso-login-vm",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/post/SsoLoginViewModel.kt",
+      "layerId": "service_api",
+      "domain": "auth",
+      "criticality": "core",
+      "responsibility": "ViewModel điều phối chuỗi check-exist -> Register (nếu chưa có) -> POST /token (type_account=8) trên Android.",
+      "whenToEdit": "Khi sửa quy trình đăng nhập/đăng ký SSO hoặc bảng mã lỗi (-1, 404, 409, 498, 403, 429, 500, 503).",
+      "symbols": [
+        {
+          "name": "SsoLoginViewModel",
+          "kind": "class",
+          "role": "ViewModel thực thi chuỗi đăng nhập SSO",
+          "lineHint": 25
+        },
+        {
+          "name": "loginWithSso",
+          "kind": "func",
+          "role": "Điểm vào điều phối check-exist -> register -> token",
+          "lineHint": 42
+        },
+        {
+          "name": "checkSsoExist",
+          "kind": "func",
+          "role": "Kiểm tra tài khoản đã liên kết SSO hay chưa",
+          "lineHint": 81
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-api-sso"
+      ],
+      "dependsOnFileIds": [
+        "and-sso-login-policy"
+      ],
+      "pitfalls": [
+        "Nếu Register trả error 409 (đã tồn tại) vẫn phải chuyển tiếp sang bước POST /token."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-check-register",
+        "sso-token-mfa"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "ios-sso-models",
+      "platform": "ios",
+      "path": "VBot/Model/SsoModels.swift",
+      "layerId": "storage_auth",
+      "domain": "auth",
+      "criticality": "high",
+      "responsibility": "Định nghĩa model SsoProvider, SsoRegisterRequest, validation và luật bảo mật SSO trên iOS.",
+      "whenToEdit": "Khi thêm trường cổng SSO mới hoặc quy tắc SAML/OIDC Phase 2 trên iOS.",
+      "symbols": [
+        {
+          "name": "SsoProvider",
+          "kind": "struct",
+          "role": "Model thông tin cổng SSO",
+          "lineHint": 16
+        },
+        {
+          "name": "SsoRegisterRequest",
+          "kind": "struct",
+          "role": "Payload đăng ký tài khoản SSO",
+          "lineHint": 60
+        },
+        {
+          "name": "SsoRegisterDecision",
+          "kind": "enum",
+          "role": "Quyết định đi tiếp hay dừng sau check-exist/register",
+          "lineHint": 104
+        }
+      ],
+      "counterpartFileIds": [
+        "and-sso-login-policy"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Giữ đồng bộ ánh xạ lỗi SsoErrorKey với SsoLoginPolicy.kt."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-security-policy"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-sso-login-policy",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/login/SsoLoginPolicy.kt",
+      "layerId": "permission_util",
+      "domain": "auth",
+      "criticality": "core",
+      "responsibility": "Thực thi 6 nguyên tắc bảo mật SSO (không SHA-256, không lưu mật khẩu, ẩn Đổi mật khẩu, che log) trên Android.",
+      "whenToEdit": "Khi sửa quy tắc bảo mật SSO, validation hoặc kiểm tra isSsoSession().",
+      "symbols": [
+        {
+          "name": "SsoLoginPolicy",
+          "kind": "object",
+          "role": "Policy kiểm soát validation & bảo mật phiên SSO",
+          "lineHint": 5
+        },
+        {
+          "name": "RegisterDecision",
+          "kind": "class",
+          "role": "Quyết định tiếp tục token hay báo lỗi",
+          "lineHint": 37
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-sso-models"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Không bao giờ ghi mật khẩu SSO vào Common.PASS, SharePrefsEncode hoặc Realm."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-security-policy"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    },
+    {
+      "id": "and-get-all-sso-vm",
+      "platform": "android",
+      "path": "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/viewmodel/get/GetAllSsoViewModel.kt",
+      "layerId": "service_api",
+      "domain": "auth",
+      "criticality": "normal",
+      "responsibility": "Tải danh sách cổng SSO đang bật (GET /api/sso/get-all) tại màn hình đăng nhập Android.",
+      "whenToEdit": "Khi sửa logic tải hoặc refresh token mặc định trước khi gọi /api/sso/get-all.",
+      "symbols": [
+        {
+          "name": "GetAllSsoViewModel",
+          "kind": "class",
+          "role": "ViewModel tải danh sách cổng SSO",
+          "lineHint": 17
+        },
+        {
+          "name": "fetchSsoProviders",
+          "kind": "func",
+          "role": "Gọi API lấy danh sách cổng SSO",
+          "lineHint": 21
+        }
+      ],
+      "counterpartFileIds": [
+        "ios-api-sso"
+      ],
+      "dependsOnFileIds": [],
+      "pitfalls": [
+        "Ẩn nút Đăng nhập SSO nếu danh sách rỗng hoặc API lỗi."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-get-providers"
+      ],
+      "relatedSdkIds": [],
+      "lastVerifiedAt": "2026-12-09"
+    }
+  ],
+  "playbooks": [
+    {
+      "id": "pb-add-api-endpoint",
+      "title": "Thêm hoặc sửa API Endpoint mới (iOS & Android)",
+      "category": "api_data",
+      "summary": "Quy trình chuẩn để khai báo API mới, parse model, gắn vào Service/ViewModel và xử lý lỗi mạng/401/429 đồng nhất hai nền tảng.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "api",
+        "endpoint",
+        "retrofit",
+        "alamofire",
+        "http",
+        "service",
+        "viewmodel",
+        "them api",
+        "request",
+        "response"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Kiểm tra HTTP Client gốc & Token header",
+          "action": "Xác nhận header Authorization, projectCode và xử lý 401/429 ở tầng nền tảng trước khi thêm endpoint mới.",
+          "platform": "ios",
+          "targetFileIds": [
+            "ios-vpm-service",
+            "ios-token-manager"
+          ],
+          "targetSymbols": [
+            "VPMAppService",
+            "TokenManager"
+          ],
+          "verifyHint": "Kiểm tra header Bearer token và hành vi refresh/logout khi 401."
+        },
+        {
+          "order": 2,
+          "title": "Khai báo Endpoint vào extension theo domain (iOS)",
+          "action": "Thêm hàm gọi API vào file extension tương ứng (vd: APIService+Auth.swift, VPMAppService+CallIn.swift) thay vì viết vào file gốc.",
+          "platform": "ios",
+          "targetFileIds": [
+            "ios-api-auth",
+            "ios-vpm-callin",
+            "ios-contact-service"
+          ],
+          "targetSymbols": [
+            "APIService",
+            "VPMAppService",
+            "UserContactService"
+          ],
+          "patternExample": "extension VPMAppService { func fetchFeature(...) async throws -> ... }"
+        },
+        {
+          "order": 3,
+          "title": "Cập nhật ViewModel / Manager tương ứng (Android)",
+          "action": "Bổ sung API call vào ViewModel hoặc Manager theo đúng domain (Auth, Contact, Calling) và đẩy state về UI qua LiveData/Flow.",
+          "platform": "android",
+          "targetFileIds": [
+            "and-signin-vm",
+            "and-contact-manager"
+          ],
+          "targetSymbols": [
+            "SignInViewModel",
+            "UserContactManager"
+          ],
+          "verifyHint": "Đảm bảo network call chạy trên Dispatchers.IO và có nhánh catch xử lý lỗi."
+        },
+        {
+          "order": 4,
+          "title": "Đồng bộ bản đồ luồng & test lỗi biên",
+          "action": "Cập nhật apisOrEvents trong data/modules/*.json nếu endpoint phục vụ một luồng chính, và test cả case HTTP 429 / mất mạng.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-api-auth",
+            "and-signin-vm"
+          ],
+          "verifyHint": "Chạy kiểm tra log request/response và đối chiếu field JSON giữa iOS & Android."
+        }
+      ],
+      "guardrails": [
+        "Không viết logic gọi mạng trực tiếp trong ViewController hoặc Activity/Fragment.",
+        "Giữ tên field JSON, kiểu dữ liệu nullable và xử lý mã lỗi 401/429 khớp nhau giữa iOS & Android."
+      ],
+      "checklist": [
+        "Đã xử lý trạng thái loading, empty và lỗi HTTP (401, 429, timeout).",
+        "Không log Access Token hoặc thông tin nhạy cảm ở bản release."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-auth",
+        "lock-error-429"
+      ],
+      "relatedSdkIds": []
+    },
+    {
+      "id": "pb-add-miniapp-bridge-action",
+      "title": "Thêm Action mới cho Cầu nối Mini App",
+      "category": "miniapp_bridge",
+      "summary": "Hướng dẫn thêm hàm giao tiếp 2 chiều giữa Web Mini App (@vbotma/sdk) và Host Native (WKScriptMessageHandler 'vbma' / VbMABridge).",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "miniapp",
+        "mini app",
+        "bridge",
+        "vbma",
+        "vbmabridge",
+        "postevent",
+        "javascriptinterface",
+        "webkit",
+        "sdk",
+        "action"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Đăng ký & xử lý handler trong MiniAppService (iOS)",
+          "action": "Bổ sung nhánh xử lý event mới trong userContentController(_:didReceive:) hoặc delegate của MiniAppService.swift và trả kết quả bằng sendEvent kèm request_id.",
+          "platform": "ios",
+          "targetFileIds": [
+            "ios-miniapp-service",
+            "ios-contact-bridge",
+            "ios-miniapp-perm-helper"
+          ],
+          "targetSymbols": [
+            "MiniAppService",
+            "MiniAppTokenPrewarmScriptMessage",
+            "UserContactMiniAppBridgeHelper"
+          ],
+          "patternExample": "sendEvent(\"action_result\", payload: [\"request_id\": reqId, \"ok\": true])"
+        },
+        {
+          "order": 2,
+          "title": "Cập nhật VbMABridge / MiniAppHelper (Android)",
+          "action": "Thêm handler trong VbMABridge.kt (nếu nằm ở SDK lõi) hoặc MiniAppHelper.kt (nếu ủy quyền về Host App), kiểm tra RBAC qua MiniAppPermissionHelper.",
+          "platform": "android",
+          "targetFileIds": [
+            "sdk-and-vbma-bridge",
+            "and-miniapp-helper",
+            "and-contact-bridge",
+            "and-miniapp-perm-helper"
+          ],
+          "targetSymbols": [
+            "VbMABridge",
+            "post",
+            "MiniAppHelper"
+          ],
+          "verifyHint": "Chuyển về Main Thread nếu action mở Activity, Dialog hoặc xin quyền."
+        },
+        {
+          "order": 3,
+          "title": "Cập nhật MiniAppActiveTracker nếu có sự kiện Host Push",
+          "action": "Nếu Host cần đẩy event ngược xuống Mini App khi WebSocket thay đổi, đảm bảo cả MiniAppService (iOS) và MiniAppActiveTracker (Android) cùng emit đúng tên event.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-miniapp-service",
+            "and-miniapp-active-tracker"
+          ],
+          "targetSymbols": [
+            "MiniAppActiveTracker"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Tên event, payload request và schema response bắt buộc giống nhau 100% giữa iOS ('vbma') và Android ('VbMABridge').",
+        "Mọi action nhạy cảm (gọi thoại, đọc danh bạ, 2FA) phải kiểm tra quyền RBAC và truyền request_id để JS SDK ghép promise."
+      ],
+      "checklist": [
+        "Đã test timeout/lỗi khi người dùng từ chối quyền OS hoặc thiếu quyền RBAC.",
+        "Đã đối chiếu hợp đồng JSON trong Mini App Studio."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-miniapp-hub",
+        "ct-host-bridge"
+      ],
+      "relatedSdkIds": [
+        "miniapp-web",
+        "miniapp-ios",
+        "miniapp-android"
+      ]
+    },
+    {
+      "id": "pb-add-screen-or-tab",
+      "title": "Thêm Màn hình mới hoặc Tab vào Host App",
+      "category": "ui_screen",
+      "summary": "Cách tạo ViewController (iOS) / Activity-Fragment (Android) mới và gắn vào luồng điều hướng gốc NewMainTabBarViewController / MainActivity.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "screen",
+        "man hinh",
+        "tab",
+        "viewcontroller",
+        "activity",
+        "fragment",
+        "navigation",
+        "ui",
+        "giao dien"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Tạo màn hình mới theo đúng thư mục domain",
+          "action": "Đặt ViewController vào VBot/Controller/NewController/<Domain>/ trên iOS và Activity/Fragment vào ui/<domain>/ trên Android.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-new-call-vc",
+            "and-new-call-activity"
+          ],
+          "targetSymbols": [
+            "NewCallViewController",
+            "NewCallActivity"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Gắn vào TabBar / BottomNavigation nếu là màn hình gốc",
+          "action": "Cập nhật setupTabs trong NewMainTabBarViewController.swift (iOS) và switchTab trong MainActivity.kt (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-main-tabbar",
+            "and-main-activity"
+          ],
+          "targetSymbols": [
+            "NewMainTabBarViewController",
+            "updateView",
+            "MainActivity",
+            "visibleBottomTabs"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Trên Android MainActivity, các tab chứa Mini App phải dùng FragmentTransaction add/show/hide để không hủy WebView.",
+        "Kiểm tra quyền RBAC trước khi hiển thị tab/menu tính năng có phân quyền."
+      ],
+      "checklist": [
+        "Đã kiểm tra Dark/Light mode, Safe Area / Edge-to-Edge và nút Back.",
+        "Đã test mở màn hình từ Deep-link / Push khi app đang tắt (cold start)."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-miniapp-hub"
+      ],
+      "relatedSdkIds": []
+    },
+    {
+      "id": "pb-modify-incoming-call",
+      "title": "Sửa luồng Cuộc gọi đến (PushKit/CallKit ↔ FCM/CallStyle)",
+      "category": "calling_voip",
+      "summary": "Định vị chính xác chuỗi xử lý khi có cuộc gọi đến lúc app đang mở, chạy nền hoặc đã tắt hoàn toàn.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "incoming",
+        "cuoc goi den",
+        "pushkit",
+        "callkit",
+        "fcm",
+        "callstyle",
+        "fullscreenintent",
+        "do chuong",
+        "caller name",
+        "pjsip"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Điểm nhận Push cuộc gọi đến (AppDelegate / FirebaseService)",
+          "action": "Kiểm tra pushRegistry(_:didReceiveIncomingPushWith:) trên iOS và FirebaseService.onMessageReceived (type == 3, offCall == 1) trên Android.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-app-delegate",
+            "and-firebase-service"
+          ],
+          "targetSymbols": [
+            "AppDelegate",
+            "pushRegistry",
+            "FirebaseService",
+            "onMessageReceived"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Dựng CallKit / Foreground CallService & Notification.CallStyle",
+          "action": "Cập nhật reportIncomingCall trong TelephoneSDK.swift (iOS) và VBotRepository.makeInbound + CallService.kt (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "sdk-ios-telephone",
+            "sdk-and-vbot-repo",
+            "sdk-and-call-service"
+          ],
+          "targetSymbols": [
+            "TelephoneSDK",
+            "VBotMonitoringPermissionUtils",
+            "VBotRepository",
+            "makeInbound",
+            "CallService",
+            "onStartCommand"
+          ]
+        },
+        {
+          "order": 3,
+          "title": "Tra cứu tên người gọi (CRM > SQLite > SĐT) & hiển thị màn hình",
+          "action": "Kiểm tra VPMAppService+CallIn.swift (iOS) và CallPipHelper.resolveCallerNameWithPriority + NewCallActivity (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-vpm-callin",
+            "and-call-pip-helper",
+            "ios-new-call-vc",
+            "and-new-call-activity",
+            "ios-contact-db",
+            "and-contact-db"
+          ],
+          "targetSymbols": [
+            "ResolvedPushPayload",
+            "resolveCallerNameWithPriority",
+            "NewCallViewController",
+            "NewCallActivity"
+          ]
+        }
+      ],
+      "guardrails": [
+        "iOS: bắt buộc report CallKit đồng bộ trong pushRegistry, không chờ API CRM trả về rồi mới báo CallKit.",
+        "Android: kiểm tra quyền USE_FULL_SCREEN_INTENT trên Android 14+ và lưu ý cả 2 OS đã bỏ Linphone 100%, chạy thuần PJSIP."
+      ],
+      "checklist": [
+        "Test đổ chuông ở 3 trạng thái: Foreground, Background và App Killed (màn hình khóa).",
+        "Test hủy cuộc gọi trước khi bắt máy (offCall == 1 / caller hangup)."
+      ],
+      "relatedNodeIds": [
+        "call-incoming",
+        "call-in-pushkit",
+        "call-in-callkit",
+        "call-in-crm-bg"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host",
+        "call-android-private"
+      ]
+    },
+    {
+      "id": "pb-modify-outgoing-transfer",
+      "title": "Sửa Cuộc gọi đi & Chuyển tiếp (PJSIP / FreeSwitch)",
+      "category": "calling_voip",
+      "summary": "Quy trình chỉnh sửa luồng gọi đi (Dialpad/Danh bạ/Mini App), điều khiển audio/DTMF và chuyển tiếp Blind/Attended.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "outgoing",
+        "goi di",
+        "transfer",
+        "chuyen tiep",
+        "dtmf",
+        "hold",
+        "mute",
+        "freeswitch",
+        "attended",
+        "blind",
+        "forward"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Kiểm tra khởi tạo cuộc gọi đi & Pre-call API",
+          "action": "Xem VPMAppService+CallOut.swift + TelephoneSDK.makeCall (iOS) và VBotRepository.makeCall (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-vpm-callout",
+            "sdk-ios-telephone",
+            "sdk-and-vbot-repo"
+          ],
+          "targetSymbols": [
+            "AppUserState",
+            "TelephoneSDK",
+            "VBotRepository"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Cập nhật UI màn hình cuộc gọi & chọn nhánh chuyển tiếp",
+          "action": "Chỉnh NewCallViewController / ConfirmAskForwardViewController (iOS) và NewCallActivity / CallForwardBottomSheet / TransferCallBottomSheet (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-new-call-vc",
+            "ios-confirm-forward-vc",
+            "and-new-call-activity",
+            "and-call-forward-sheet",
+            "and-transfer-call-sheet"
+          ],
+          "targetSymbols": [
+            "NewCallViewController",
+            "ConfirmAskForwardViewController",
+            "CallForwardBottomSheet",
+            "TransferCallBottomSheet"
+          ]
+        },
+        {
+          "order": 3,
+          "title": "Đồng bộ lệnh chuyển tiếp server (Blind DTMF / Attended)",
+          "action": "Cập nhật VPMAppService+Linphone.swift (iOS) và handler tương ứng trong VBotRepository (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-vpm-linphone",
+            "sdk-and-vbot-repo"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Chú ý trạng thái AudioSession / AudioManager khi chuyển loa ngoài, tai nghe Bluetooth hoặc hold cuộc gọi.",
+        "Attended Transfer phải hold kênh 1 trước khi gọi kênh 2 và dọn sạch BottomSheet nếu kênh 1 bị ngắt."
+      ],
+      "checklist": [
+        "Test gọi đi từ Dialpad, Danh bạ và Mini App make_call.",
+        "Test chuyển tiếp Blind DTMF và Attended Transfer xác nhận/hủy."
+      ],
+      "relatedNodeIds": [
+        "call-outgoing",
+        "call-transfer",
+        "call-tr-blind-dtmf",
+        "call-tr-att-hold",
+        "call-controls"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host",
+        "call-android-private"
+      ]
+    },
+    {
+      "id": "pb-add-os-permission",
+      "title": "Thêm hoặc xử lý Quyền OS (Mic, Danh bạ, FullScreenIntent)",
+      "category": "os_permission",
+      "summary": "Định tuyến nơi kiểm tra, xin quyền lúc onboarding hoặc just-in-time trước khi chạy tính năng nhạy cảm.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "permission",
+        "quyen",
+        "micro",
+        "contacts",
+        "danh ba",
+        "notification",
+        "android 14",
+        "fsi",
+        "ios 18"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Cập nhật luồng xin quyền Onboarding",
+          "action": "Bổ sung bước kiểm tra và mô tả quyền vào AskPermissionViewController.swift (iOS) và PermissionActivity.kt (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-ask-permission-vc",
+            "and-permission-activity"
+          ],
+          "targetSymbols": [
+            "AskPermissionViewController",
+            "PermissionActivity"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Kiểm tra Just-in-time trước khi dùng Danh bạ / Mini App",
+          "action": "Đảm bảo UserContactMiniAppBridgeHelper và các hàm gọi thoại/danh bạ kiểm tra trạng thái quyền (bao gồm CNAuthorizationStatus.limited trên iOS 18+).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-contact-bridge",
+            "and-contact-bridge",
+            "and-contact-manager"
+          ],
+          "targetSymbols": [
+            "UserContactMiniAppBridgeHelper",
+            "UserContactManager"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Luôn có luồng mở Settings hệ thống khi user đã chọn 'Don't ask again' hoặc từ chối vĩnh viễn.",
+        "Trên Android 14+, kiểm tra Api34.canUseFullScreenIntent() để cuộc gọi đến không bị rớt xuống notification nhỏ."
+      ],
+      "checklist": [
+        "Test trường hợp: Đồng ý, Từ chối 1 lần, Từ chối vĩnh viễn và iOS 18 Limited Contacts."
+      ],
+      "relatedNodeIds": [
+        "permissions-diagnostics",
+        "perm-onboarding",
+        "contact-sync-perm"
+      ],
+      "relatedSdkIds": []
+    },
+    {
+      "id": "pb-fix-platform-parity",
+      "title": "Xử lý điểm lệch hành vi iOS ↔ Android (Parity Fix)",
+      "category": "bugfix_parity",
+      "summary": "Quy trình đối chiếu một điểm lệch Parity (như CALL-02 tên caller, socket 2FA, cầu nối danh bạ) và sửa đồng bộ cả 2 nền tảng.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "parity",
+        "chenh lech",
+        "lech",
+        "ios vs android",
+        "bug",
+        "sua loi",
+        "dong bo"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Xác định cặp file đối ứng iOS ↔ Android từ bảng Parity",
+          "action": "Mở mục Parity hoặc tra cứu file đối ứng (counterpartFileIds) để xem bên nào đang xử lý thiếu hoặc khác logic.",
+          "platform": "both",
+          "targetFileIds": [
+            "and-call-pip-helper",
+            "ios-vpm-callin",
+            "ios-tfa-socket",
+            "and-tfa-socket"
+          ],
+          "targetSymbols": [
+            "resolveCallerNameWithPriority",
+            "ResolvedPushPayload",
+            "VbTwoFactorSocketHandler"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Chuẩn hóa hành vi phía nền tảng cần sửa & giữ tương thích ngược",
+          "action": "Điều chỉnh logic ưu tiên dữ liệu, event socket hoặc bridge payload ở nền tảng bị lệch, không phá vỡ luồng OS đặc thù (CallKit/CallStyle).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-miniapp-service",
+            "and-miniapp-helper"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Phân biệt rõ 'Khác biệt bắt buộc do OS' (CallKit vs CallStyle) và 'Lệch logic nghiệp vụ' (thứ tự ưu tiên tên, payload JSON).",
+        "Sau khi fix, cập nhật parityAssessment và lastVerifiedAt trên node tương ứng."
+      ],
+      "checklist": [
+        "Đã đối chiếu cùng một kịch bản test trên cả máy iOS và Android."
+      ],
+      "relatedNodeIds": [
+        "call-incoming",
+        "auth-2fa-socket",
+        "contact-personal"
+      ],
+      "relatedSdkIds": []
+    },
+    {
+      "id": "pb-upgrade-core-sdk",
+      "title": "Nâng cấp & Tích hợp VoIP SDK / MiniApp SDK",
+      "category": "sdk_upgrade",
+      "summary": "Các điểm chạm cần rà soát khi nâng cấp TelephoneSDK (iOS), vbotphonesdk (Android) hoặc VbMaSDK / @vbotma/sdk.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "sdk",
+        "upgrade",
+        "nang cap",
+        "xcframework",
+        "vbotphonesdk",
+        "telephonesdk",
+        "vbmasdk",
+        "breaking change",
+        "version"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Rà soát lớp bọc VoIP SDK (TelephoneSDK / vbotphonesdk)",
+          "action": "Kiểm tra delegate, chữ ký hàm và cấu hình Audio/CallKit/CallService trong TelephoneSDK.swift, VBotRepository.kt và CallService.kt.",
+          "platform": "both",
+          "targetFileIds": [
+            "sdk-ios-telephone",
+            "sdk-and-vbot-repo",
+            "sdk-and-call-service"
+          ],
+          "targetSymbols": [
+            "TelephoneSDK",
+            "VBotRepository",
+            "CallService"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Rà soát cầu nối Mini App SDK (MiniAppService / VbMaSDK / VbMABridge)",
+          "action": "Đối chiếu ma trận tương thích trong Quản lý SDK, kiểm tra launch params, request_mini_app_token và các delegate của Host.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-miniapp-service",
+            "and-miniapp-helper",
+            "sdk-and-vbma-sdk",
+            "sdk-and-vbma-bridge"
+          ],
+          "targetSymbols": [
+            "MiniAppService",
+            "MiniAppHelper",
+            "VbMaSDK",
+            "VbMABridge"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Luôn kiểm tra Compatibility Matrix giữa phiên bản Host App và phiên bản Web SDK @vbotma/sdk trước khi phát hành.",
+        "Cập nhật bản ghi phát hành trong Quản lý SDK (data/sdks.json) ngay sau khi tích hợp."
+      ],
+      "checklist": [
+        "Smoke test toàn bộ luồng gọi đến, gọi đi, chuyển tiếp và mở Mini App trên cả 2 OS."
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-calling",
+        "mod-miniapp-hub"
+      ],
+      "relatedSdkIds": [
+        "call-ios-host",
+        "call-android-private",
+        "miniapp-ios",
+        "miniapp-android",
+        "miniapp-web"
+      ]
+    },
+    {
+      "id": "pb-project-user-state",
+      "title": "Sửa Trạng thái Nhân sự Dự án & Mẫu Lý do (VbM-832 / VbC-644)",
+      "category": "feature",
+      "summary": "Định vị toàn bộ tầng UI, Repository, Holder Socket và chuẩn thời gian +7h cho tính năng Trạng thái Agent theo project_code.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "user state",
+        "trang thai",
+        "ly do",
+        "reason",
+        "dnd",
+        "vang mat",
+        "auto resume",
+        "vbot.state",
+        "update_state",
+        "vbm-832",
+        "vbc-644"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Cập nhật Model & Repository 6 API (/api/project/get-state & temp/*)",
+          "action": "Kiểm tra ProjectUserStateRepository trên iOS (executeWithRetry) và Android (OkHttp TokenAuthenticator) cho get-state và 5 endpoint mẫu lý do.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-project-user-state-repo",
+            "and-project-user-state-repo"
+          ],
+          "targetSymbols": [
+            "ProjectUserStateRepositoryProtocol",
+            "ProjectUserStateRepository"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Đồng bộ Socket vbot.state, ACK 10s, Auto-Resume & Thời gian +7h",
+          "action": "Chỉnh VbUserStateHolder (lọc project_code, bảo toàn trường khuyết UPDATE_STATE, onProjectChanged) và ServerTimeUtils (-25_200_000ms).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-user-state-holder",
+            "and-user-state-holder",
+            "ios-server-time-utils",
+            "and-server-time-utils",
+            "and-user-status-sync"
+          ],
+          "targetSymbols": [
+            "VbUserStateSocketTransport",
+            "VbUserStateHolder",
+            "serverTimestampToUtcMs"
+          ]
+        },
+        {
+          "order": 3,
+          "title": "Cập nhật Bottom Sheet chọn trạng thái, 1-click note & Quản lý mẫu",
+          "action": "Sửa UserStatusAndDeviceBottomSheetViewController / UserStatusAndDeviceBS, CustomUserStateConfigStore và StateReasonManageBS.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-user-status-bs",
+            "and-user-status-bs",
+            "ios-state-reason-manage-bs",
+            "and-state-reason-manage-bs",
+            "and-custom-state-config-store"
+          ],
+          "targetSymbols": [
+            "UserStatusAndDeviceBottomSheetViewController",
+            "UserStatusAndDeviceBS",
+            "CustomUserStateConfigStore"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Luôn lọc UPDATE_STATE theo project_code và phân biệt key vắng mặt với null để không mất lý do/giờ hẹn.",
+        "Mọi timestamp hết hạn từ backend đã cộng sẵn +7h — dùng ServerTimeUtils.serverTimestampToUtcMs."
+      ],
+      "checklist": [
+        "Test chọn Online, Vắng mặt/DND kèm mẫu lý do, sửa text làm rỗng temp_id và hẹn giờ <1m.",
+        "Test chuyển dự án và HTTP 401 tự refresh token."
+      ],
+      "relatedNodeIds": [
+        "agent-status-capsule",
+        "as-open-sheet",
+        "as-set-status",
+        "as-manage-reason-templates",
+        "as-auto-resume-reconnect"
+      ],
+      "relatedSdkIds": []
+    },
+    {
+      "id": "pb-global-search-dialpad",
+      "title": "Sửa Tìm kiếm toàn cục (CRM + Thành viên) & Phân giải Dialpad",
+      "category": "feature",
+      "summary": "Hướng dẫn chỉnh sửa luồng tìm kiếm khách hàng qua CRM API, tab Thành viên và logic phân giải số máy lẻ / chặn self-call trên Dialpad.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "search",
+        "tim kiem",
+        "crm",
+        "member",
+        "thanh vien",
+        "dialpad",
+        "ban phim",
+        "self call",
+        "extension",
+        "globalsearchhelper"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Cập nhật Helper chuẩn hóa & Tham số CRM Search",
+          "action": "Chỉnh GlobalSearchHelper.swift (iOS) và GlobalSearchHelper.kt (Android) để đồng bộ normalizeForSearch, field filter CRM và launch context.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-global-search-helper",
+            "and-global-search-helper",
+            "ios-api-minicrm",
+            "and-search-customer-crm-vm"
+          ],
+          "targetSymbols": [
+            "GlobalSearchHelper",
+            "CRMFieldCache",
+            "SearchCustomerCrmViewModel"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Cập nhật UI Tab Khách hàng CRM & Tab Thành viên",
+          "action": "Chỉnh SearchCustomerViewController / SearchMemberViewController (iOS) và SearchCustomerFragment / SearchMemberFragment (Android).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-search-customer-vc",
+            "and-search-customer-frag",
+            "ios-search-member-vc",
+            "and-search-member-frag"
+          ],
+          "targetSymbols": [
+            "SearchCustomerViewController",
+            "SearchCustomerFragment",
+            "SearchMemberViewController",
+            "SearchMemberFragment"
+          ]
+        },
+        {
+          "order": 3,
+          "title": "Kiểm tra phân giải số máy lẻ & chặn tự gọi chính mình trên Dialpad",
+          "action": "Đồng bộ quy tắc phân giải extension và SelfMember tại DialPadCallResolver trên cả 2 OS.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-dialpad-resolver",
+            "and-dialpad-resolver"
+          ],
+          "targetSymbols": [
+            "DialPadCallResolver",
+            "isCurrentUserMember",
+            "SelfMember"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Hủy truy vấn CRM đang chạy khi user gõ ký tự mới để tránh kết quả cũ ghi đè.",
+        "Luôn chặn gọi cho chính mình (SelfMember) và giữ nguyên SĐT raw trong SQLite danh bạ."
+      ],
+      "checklist": [
+        "Test tìm khách hàng CRM có dấu/không dấu, chuyển tab Thành viên và thử bấm gọi chính số của mình."
+      ],
+      "relatedNodeIds": [
+        "global-search",
+        "gs-results",
+        "call-outgoing",
+        "call-out-start"
+      ],
+      "relatedSdkIds": []
+    },
+    {
+      "id": "pb-sso-login-mfa",
+      "title": "Tích hợp / Sửa Đăng nhập SSO bên thứ 3 + MFA (VbM-849)",
+      "category": "feature",
+      "summary": "Quy trình từng bước cho luồng SSO protocol=PASSWORD: lấy cổng, check-exist, auto-register, POST /token (type_account=8), MFA và 6 quy tắc bảo mật.",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "keywords": [
+        "sso",
+        "vbm-849",
+        "mfa",
+        "type_account",
+        "sso_code",
+        "password",
+        "ssologinpolicy",
+        "saml",
+        "oidc"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "title": "Lấy danh sách cổng SSO & UI chọn cổng",
+          "action": "Kiểm tra GET /api/sso/get-all qua APIService+SSO / GetAllSsoViewModel và màn hình chọn cổng khi >= 2 cổng.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-api-sso",
+            "and-get-all-sso-vm",
+            "ios-sso-provider-vc",
+            "and-sso-provider-bs"
+          ],
+          "targetSymbols": [
+            "getAllSsoProviders",
+            "fetchSsoProviders",
+            "SsoProviderSelectionViewController",
+            "SsoProviderBottomSheet"
+          ]
+        },
+        {
+          "order": 2,
+          "title": "Thực thi check-exist -> Register -> POST /token (type_account=8) -> MFA",
+          "action": "Cập nhật SsoSignInViewController / SsoSignInFragment và SsoLoginViewModel (không băm SHA-256 mật khẩu SSO, promptSaveAccount=false khi sang 2FA).",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-sso-signin-vc",
+            "and-sso-signin-frag",
+            "and-sso-login-vm",
+            "ios-api-sso"
+          ],
+          "targetSymbols": [
+            "SsoSignInViewController",
+            "SsoSignInFragment",
+            "loginWithSso",
+            "SsoLoginResult"
+          ]
+        },
+        {
+          "order": 3,
+          "title": "Kiểm tra 6 nguyên tắc bảo mật SsoLoginPolicy",
+          "action": "Xác nhận tắt autofill, không lưu mật khẩu vào Keychain/Realm/Prefs, che log HTTP và ẩn Đổi mật khẩu khi phiên là SSO.",
+          "platform": "both",
+          "targetFileIds": [
+            "ios-sso-models",
+            "and-sso-login-policy"
+          ],
+          "targetSymbols": [
+            "SsoProvider",
+            "SsoRegisterDecision",
+            "SsoLoginPolicy"
+          ]
+        }
+      ],
+      "guardrails": [
+        "Tuyệt đối KHÔNG băm SHA-256 mật khẩu SSO trước khi gửi POST /api/User/Register và POST /token.",
+        "Tuyệt đối KHÔNG lưu mật khẩu SSO xuống thiết bị, tắt autofill và che password/sso_code khỏi HTTP logs."
+      ],
+      "checklist": [
+        "Test cả 3 trường hợp: 1 cổng SSO, >=2 cổng SSO, tài khoản lần đầu (auto-register) và tài khoản bật 2FA.",
+        "Kiểm tra mục Đổi mật khẩu đã ẩn và không hỏi lưu tài khoản sau đăng nhập SSO."
+      ],
+      "relatedNodeIds": [
+        "auth-sso-login",
+        "sso-get-providers",
+        "sso-check-register",
+        "sso-token-mfa",
+        "sso-security-policy"
+      ],
+      "relatedSdkIds": []
+    }
+  ]
+}

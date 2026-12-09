@@ -7,6 +7,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ViteDevServer } from 'vite';
 import { z } from 'zod';
 import { mergeDataset } from '../src/core/graphEngine';
+import {
+  normalizeCodebasePath,
+  validateCodebaseRegistry,
+  type CodebaseRegistryFile,
+} from '../src/data/codebaseSchema';
 import type { AppManifest, FlowModuleFile, MergedFlowDataset } from '../src/data/schema';
 
 export class DevMiddlewareError extends Error {
@@ -25,6 +30,22 @@ const MAX_SOURCE_READ_BODY_BYTES = 64 * 1024;
 const MAX_GIT_STATUS_BODY_BYTES = 32 * 1024;
 const MAX_SOURCE_READ_BYTES = 300 * 1024;
 const MAX_SOURCE_LINES = 4000;
+const MAX_CODEBASE_SCAN_BODY_BYTES = 512 * 1024;
+const MAX_REPO_WALK_FILES = 4000;
+const SKIP_WALK_DIRS = new Set([
+  '.git',
+  'Pods',
+  'build',
+  '.build',
+  'DerivedData',
+  'node_modules',
+  '.gradle',
+  'Carthage',
+  'Tests',
+  'UITests',
+  'test',
+  'androidTest',
+]);
 const MAX_GIT_DIFF_BYTES = 40 * 1024;
 const MAX_MEDIA_UPLOAD_RAW_BYTES = 10 * 1024 * 1024;
 const MAX_MEDIA_UPLOAD_BODY_BYTES = 14 * 1024 * 1024;
@@ -814,6 +835,377 @@ const GitStatusInputSchema = z.object({
   androidRepoPath: z.string().optional(),
 });
 
+const CodebaseScanInputSchema = z.object({
+  iosRepoPath: z.string().optional(),
+  androidRepoPath: z.string().optional(),
+  registry: z.unknown(),
+  flowCodeRefs: z.array(z.string()).optional(),
+});
+
+export interface ExtractedSourceSymbol {
+  name: string;
+  kind: 'class' | 'struct' | 'protocol' | 'interface' | 'func' | 'enum' | 'extension' | 'object';
+  line: number;
+}
+
+export interface ScannedManagedFileItem {
+  fileId: string;
+  path: string;
+  platform: string;
+  exists: boolean;
+  resolvedRelPath?: string;
+  suggestedMovedPath?: string;
+  missingSymbols: string[];
+  matchedSymbols: Array<{ name: string; line: number }>;
+  discoveredSymbols: ExtractedSourceSymbol[];
+}
+
+export interface ScannedUntrackedFlowRefItem {
+  ref: string;
+  platform: 'ios' | 'android';
+  exists: boolean;
+  resolvedRelPath?: string;
+  discoveredSymbols: ExtractedSourceSymbol[];
+}
+
+export interface LocalCodebaseScanResult {
+  ok: true;
+  checkedIos: boolean;
+  checkedAndroid: boolean;
+  iosBranch?: string;
+  androidBranch?: string;
+  managedResults: ScannedManagedFileItem[];
+  untrackedFlowRefs: ScannedUntrackedFlowRefItem[];
+  untrackedRepoFiles: Array<{ path: string; platform: 'ios' | 'android' }>;
+  totalUntrackedRepoCount: number;
+}
+
+export function extractSourceSymbols(
+  content: string,
+  language: 'swift' | 'kotlin',
+): ExtractedSourceSymbol[] {
+  const results: ExtractedSourceSymbol[] = [];
+  const seen = new Set<string>();
+  const lines = content.split(/\r?\n/);
+  let inBlockComment = false;
+
+  const swiftDeclRe =
+    /^(?:@(?:objc|MainActor|available\([^)]*\)|discardableResult|inline\([^)]*\))\s+)*(?:(?:public|private|fileprivate|internal|open|final|override|static|class|convenience|required|mutating|nonmutating|weak|unowned)\s+)*(class|struct|enum|protocol|extension|func)\s+([A-Za-z_][A-Za-z0-9_]*)/;
+  const kotlinDeclRe =
+    /^(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s+)*(?:(?:public|private|protected|internal|open|abstract|sealed|data|inline|value|inner|enum|annotation|override|suspend|tailrec|operator|infix|external)\s+)*(class|object|interface|fun)\s+(?:<[^>]+>\s*)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)/;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    let trimmed = (lines[i] ?? '').trim();
+    if (!trimmed) continue;
+
+    if (inBlockComment) {
+      const endIdx = trimmed.indexOf('*/');
+      if (endIdx < 0) continue;
+      trimmed = trimmed.slice(endIdx + 2).trim();
+      inBlockComment = false;
+      if (!trimmed) continue;
+    }
+
+    if (trimmed.startsWith('/*')) {
+      const endIdx = trimmed.indexOf('*/', 2);
+      if (endIdx < 0) {
+        inBlockComment = true;
+        continue;
+      }
+      trimmed = trimmed.slice(endIdx + 2).trim();
+      if (!trimmed) continue;
+    }
+
+    if (trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
+
+    if (language === 'swift') {
+      const m = swiftDeclRe.exec(trimmed);
+      if (!m) continue;
+      const kind = m[1] as ExtractedSourceSymbol['kind'];
+      const name = m[2];
+      const key = `${kind}:${name}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ name, kind, line: i + 1 });
+      }
+    } else {
+      const m = kotlinDeclRe.exec(trimmed);
+      if (!m) continue;
+      const rawKind = m[1];
+      const kind: ExtractedSourceSymbol['kind'] = rawKind === 'fun' ? 'func' : (rawKind as ExtractedSourceSymbol['kind']);
+      const name = m[2];
+      const key = `${kind}:${name}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ name, kind, line: i + 1 });
+      }
+    }
+  }
+
+  return results;
+}
+
+function walkRepoSourceFiles(
+  realRepoRoot: string,
+  extensions: ReadonlySet<string>,
+): { files: string[]; byBasename: Map<string, string[]> } {
+  const files: string[] = [];
+  const byBasename = new Map<string, string[]>();
+  const stack: string[] = [realRepoRoot];
+
+  while (stack.length > 0 && files.length < MAX_REPO_WALK_FILES) {
+    const dir = stack.pop()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    for (const entry of entries) {
+      if (files.length >= MAX_REPO_WALK_FILES) break;
+      if (entry.isDirectory()) {
+        if (SKIP_WALK_DIRS.has(entry.name)) continue;
+        stack.push(path.join(dir, entry.name));
+      } else if (entry.isFile()) {
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!extensions.has(ext)) continue;
+        const full = path.join(dir, entry.name);
+        const rel = path.relative(realRepoRoot, full).replace(/\\/g, '/');
+        files.push(rel);
+        const baseLower = entry.name.toLowerCase();
+        const list = byBasename.get(baseLower) ?? [];
+        list.push(rel);
+        byBasename.set(baseLower, list);
+      }
+    }
+  }
+
+  files.sort();
+  return { files, byBasename };
+}
+
+function resolveRepoFileForScan(
+  realRepoRoot: string,
+  rawRef: string,
+  platform: 'ios' | 'android',
+): { exists: boolean; resolvedRelPath?: string; realTargetPath?: string } {
+  const candidates = buildCodeRefCandidates(rawRef, platform);
+  for (const rel of candidates) {
+    const candidateAbs = path.resolve(realRepoRoot, rel);
+    if (!candidateAbs.startsWith(realRepoRoot + path.sep)) continue;
+    if (!fs.existsSync(candidateAbs)) continue;
+    try {
+      const realTarget = fs.realpathSync(candidateAbs);
+      if (!realTarget.startsWith(realRepoRoot + path.sep)) continue;
+      if (!fs.statSync(realTarget).isFile()) continue;
+      return {
+        exists: true,
+        resolvedRelPath: path.relative(realRepoRoot, realTarget).replace(/\\/g, '/'),
+        realTargetPath: realTarget,
+      };
+    } catch {
+      continue;
+    }
+  }
+  return { exists: false };
+}
+
+function safeExtractFileSymbols(
+  realTargetPath: string,
+  language: 'swift' | 'kotlin',
+): ExtractedSourceSymbol[] {
+  try {
+    const stat = fs.statSync(realTargetPath);
+    if (stat.size > MAX_SOURCE_READ_BYTES) return [];
+    const content = fs.readFileSync(realTargetPath, 'utf8');
+    return extractSourceSymbols(content, language);
+  } catch {
+    return [];
+  }
+}
+
+export function scanLocalCodebaseRepos(options: {
+  iosRepoPath?: string;
+  androidRepoPath?: string;
+  registry: CodebaseRegistryFile;
+  flowCodeRefs?: string[];
+}): LocalCodebaseScanResult {
+  const iosPathRaw = options.iosRepoPath?.trim();
+  const androidPathRaw = options.androidRepoPath?.trim();
+
+  if (!iosPathRaw && !androidPathRaw) {
+    throw new DevMiddlewareError(
+      'Cần cấu hình ít nhất một đường dẫn local VBot-iOS hoặc VBot-Android trong Cài đặt Dev.',
+      400,
+    );
+  }
+
+  const iosRepo = iosPathRaw ? fs.realpathSync(assertValidGitRepo(iosPathRaw)) : null;
+  const androidRepo = androidPathRaw ? fs.realpathSync(assertValidGitRepo(androidPathRaw)) : null;
+
+  let iosBranch: string | undefined;
+  let androidBranch: string | undefined;
+  if (iosRepo) {
+    try {
+      iosBranch = runGit(iosRepo, ['rev-parse', '--abbrev-ref', 'HEAD']).trim() || 'HEAD';
+    } catch {
+      iosBranch = 'HEAD';
+    }
+  }
+  if (androidRepo) {
+    try {
+      androidBranch = runGit(androidRepo, ['rev-parse', '--abbrev-ref', 'HEAD']).trim() || 'HEAD';
+    } catch {
+      androidBranch = 'HEAD';
+    }
+  }
+
+  const iosWalk = iosRepo ? walkRepoSourceFiles(iosRepo, new Set(['.swift'])) : null;
+  const androidWalk = androidRepo
+    ? walkRepoSourceFiles(androidRepo, new Set(['.kt', '.java']))
+    : null;
+
+  const managedResults: ScannedManagedFileItem[] = [];
+  const coveredNormPaths = new Set<string>();
+
+  for (const file of options.registry.files) {
+    const isAndroid = file.platform === 'android' || file.platform === 'sdk_android';
+    const isIos = file.platform === 'ios' || file.platform === 'sdk_ios';
+    if (!isIos && !isAndroid) continue;
+
+    const repoRoot = isAndroid ? androidRepo : iosRepo;
+    const walk = isAndroid ? androidWalk : iosWalk;
+    if (!repoRoot || !walk) continue;
+
+    const plat: 'ios' | 'android' = isAndroid ? 'android' : 'ios';
+    const resolved = resolveRepoFileForScan(repoRoot, file.path, plat);
+    const normManaged = normalizeCodebasePath(file.path).replace(/^(vbot-ios|vbot-android)\//, '');
+    coveredNormPaths.add(`${plat}::${normManaged}`);
+
+    if (!resolved.exists || !resolved.realTargetPath) {
+      const baseLower = (file.path.split('/').pop() ?? '').toLowerCase();
+      const candidates = walk.byBasename.get(baseLower) ?? [];
+      managedResults.push({
+        fileId: file.id,
+        path: file.path,
+        platform: file.platform,
+        exists: false,
+        suggestedMovedPath: candidates[0],
+        missingSymbols: file.symbols.map((s) => s.name),
+        matchedSymbols: [],
+        discoveredSymbols: [],
+      });
+      continue;
+    }
+
+    if (resolved.resolvedRelPath) {
+      coveredNormPaths.add(`${plat}::${normalizeCodebasePath(resolved.resolvedRelPath)}`);
+    }
+
+    const discoveredSymbols = safeExtractFileSymbols(
+      resolved.realTargetPath,
+      plat === 'ios' ? 'swift' : 'kotlin',
+    );
+    const symbolLineMap = new Map<string, number>();
+    for (const ds of discoveredSymbols) {
+      if (!symbolLineMap.has(ds.name)) {
+        symbolLineMap.set(ds.name, ds.line);
+      }
+    }
+
+    const missingSymbols: string[] = [];
+    const matchedSymbols: Array<{ name: string; line: number }> = [];
+    for (const sym of file.symbols) {
+      const line = symbolLineMap.get(sym.name);
+      if (line !== undefined) {
+        matchedSymbols.push({ name: sym.name, line });
+      } else {
+        missingSymbols.push(sym.name);
+      }
+    }
+
+    managedResults.push({
+      fileId: file.id,
+      path: file.path,
+      platform: file.platform,
+      exists: true,
+      resolvedRelPath: resolved.resolvedRelPath,
+      missingSymbols,
+      matchedSymbols,
+      discoveredSymbols: discoveredSymbols.slice(0, 20),
+    });
+  }
+
+  const untrackedFlowRefs: ScannedUntrackedFlowRefItem[] = [];
+  const seenFlowKeys = new Set<string>();
+  for (const rawRef of options.flowCodeRefs ?? []) {
+    const cleanRef = rawRef.trim();
+    if (!cleanRef) continue;
+    const isAndroid =
+      /\.(kt|java|xml|gradle)(\b|$)/i.test(cleanRef) ||
+      cleanRef.startsWith('VBot-Android/') ||
+      cleanRef.startsWith('vb-ma-android-sdk/');
+    const plat: 'ios' | 'android' = isAndroid ? 'android' : 'ios';
+    const norm = normalizeCodebasePath(cleanRef).replace(/^(vbot-ios|vbot-android)\//, '');
+    const key = `${plat}::${norm}`;
+    if (coveredNormPaths.has(key) || seenFlowKeys.has(key)) continue;
+    seenFlowKeys.add(key);
+
+    const repoRoot = plat === 'android' ? androidRepo : iosRepo;
+    if (!repoRoot) continue;
+
+    const resolved = resolveRepoFileForScan(repoRoot, cleanRef, plat);
+    const discoveredSymbols =
+      resolved.exists && resolved.realTargetPath
+        ? safeExtractFileSymbols(
+            resolved.realTargetPath,
+            plat === 'ios' ? 'swift' : 'kotlin',
+          ).slice(0, 12)
+        : [];
+    if (resolved.resolvedRelPath) {
+      coveredNormPaths.add(`${plat}::${normalizeCodebasePath(resolved.resolvedRelPath)}`);
+    }
+    untrackedFlowRefs.push({
+      ref: cleanRef,
+      platform: plat,
+      exists: resolved.exists,
+      resolvedRelPath: resolved.resolvedRelPath,
+      discoveredSymbols,
+    });
+  }
+
+  const allUntrackedRepo: Array<{ path: string; platform: 'ios' | 'android' }> = [];
+  if (iosWalk) {
+    for (const rel of iosWalk.files) {
+      const key = `ios::${normalizeCodebasePath(rel)}`;
+      if (!coveredNormPaths.has(key)) {
+        allUntrackedRepo.push({ path: rel, platform: 'ios' });
+      }
+    }
+  }
+  if (androidWalk) {
+    for (const rel of androidWalk.files) {
+      const key = `android::${normalizeCodebasePath(rel)}`;
+      if (!coveredNormPaths.has(key)) {
+        allUntrackedRepo.push({ path: rel, platform: 'android' });
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    checkedIos: Boolean(iosRepo),
+    checkedAndroid: Boolean(androidRepo),
+    iosBranch,
+    androidBranch,
+    managedResults,
+    untrackedFlowRefs,
+    untrackedRepoFiles: allUntrackedRepo.slice(0, 120),
+    totalUntrackedRepoCount: allUntrackedRepo.length,
+  };
+}
+
 export function registerDevWorkspaceMiddleware(
   server: ViteDevServer,
   rootDir: string,
@@ -1081,6 +1473,32 @@ export function registerDevWorkspaceMiddleware(
       const result = inspectLocalGitStatus({
         iosRepoPath: parsed.data.iosRepoPath,
         androidRepoPath: parsed.data.androidRepoPath,
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(result));
+    });
+  });
+
+  server.middlewares.use('/__vbot-dev/codebase/scan', (req, res, next) => {
+    if (req.method !== 'POST') return next();
+    readJsonBody(req, res, MAX_CODEBASE_SCAN_BODY_BYTES, (raw) => {
+      const parsed = CodebaseScanInputSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new DevMiddlewareError('Tham số quét codebase local không hợp lệ.', 400);
+      }
+      const validatedRegistry = validateCodebaseRegistry(parsed.data.registry);
+      if (!validatedRegistry.ok) {
+        throw new DevMiddlewareError(
+          validatedRegistry.errors[0] ?? 'Dữ liệu Codebase không hợp lệ để quét.',
+          400,
+        );
+      }
+      const result = scanLocalCodebaseRepos({
+        iosRepoPath: parsed.data.iosRepoPath,
+        androidRepoPath: parsed.data.androidRepoPath,
+        registry: validatedRegistry.data,
+        flowCodeRefs: parsed.data.flowCodeRefs,
       });
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');

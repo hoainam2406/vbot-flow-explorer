@@ -22,6 +22,11 @@ import {
   type MergedFlowDataset,
   type SourceFileMap,
 } from '../src/data/schema';
+import {
+  validateCodebaseRegistry,
+  type CodebaseRegistryFile,
+} from '../src/data/codebaseSchema';
+import { validateSdkRegistry, type SdkRegistryFile } from '../src/data/sdkSchema';
 
 const VIRTUAL_ID = 'virtual:flow-dataset';
 const RESOLVED_VIRTUAL_ID = '\0' + VIRTUAL_ID;
@@ -29,6 +34,14 @@ const VIRTUAL_BRANCHES_ID = 'virtual:flow-branches';
 const RESOLVED_VIRTUAL_BRANCHES_ID = '\0' + VIRTUAL_BRANCHES_ID;
 const VIRTUAL_BRANCH_PREFIX = 'virtual:flow-dataset-branch/';
 const RESOLVED_VIRTUAL_BRANCH_PREFIX = '\0' + VIRTUAL_BRANCH_PREFIX;
+const VIRTUAL_SDK_REGISTRY_ID = 'virtual:sdk-registry';
+const RESOLVED_VIRTUAL_SDK_REGISTRY_ID = '\0' + VIRTUAL_SDK_REGISTRY_ID;
+const VIRTUAL_SDK_BRANCH_PREFIX = 'virtual:sdk-registry-branch/';
+const RESOLVED_VIRTUAL_SDK_BRANCH_PREFIX = '\0' + VIRTUAL_SDK_BRANCH_PREFIX;
+const VIRTUAL_CODEBASE_REGISTRY_ID = 'virtual:codebase-registry';
+const RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID = '\0' + VIRTUAL_CODEBASE_REGISTRY_ID;
+const VIRTUAL_CODEBASE_BRANCH_PREFIX = 'virtual:codebase-registry-branch/';
+const RESOLVED_VIRTUAL_CODEBASE_BRANCH_PREFIX = '\0' + VIRTUAL_CODEBASE_BRANCH_PREFIX;
 const SAFE_BRANCH_ID_RE = /^[a-zA-Z0-9._-]+$/;
 
 export function collectTechOnlyMediaPaths(dataset: MergedFlowDataset): string[] {
@@ -287,6 +300,7 @@ export class DevPatchError extends Error {
 
 const SAFE_MODULE_NAME_RE = /^[a-z0-9-]+$/i;
 const MAX_PATCH_BODY_BYTES = 5 * 1024 * 1024;
+const MAX_SDK_SAVE_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_VBOT_WORK_BODY_BYTES = 256 * 1024;
 
 const DEFAULT_VBOT_WORK_API_BASE = 'https://work.vpmedia.vn';
@@ -622,19 +636,194 @@ export function applyDevPatchesToDisk(
   };
 }
 
+export function loadSdkRegistryForBranch(
+  rootDir: string,
+  branchId?: string,
+): SdkRegistryFile {
+  const dataDir = path.join(rootDir, 'data');
+  const baseManifest = readBaseManifest(dataDir);
+  const defaultId = resolveDefaultBranchId(baseManifest);
+  const cleanBranchId = branchId?.trim();
+
+  let targetPath = path.join(dataDir, 'sdks.json');
+  if (cleanBranchId && cleanBranchId !== defaultId) {
+    const branchDir = resolveBranchDir(dataDir, cleanBranchId);
+    if (!fs.existsSync(branchDir)) {
+      throw new DevPatchError(`Không tìm thấy thư mục nhánh "${cleanBranchId}".`, 404);
+    }
+    const branchSdksPath = path.join(branchDir, 'sdks.json');
+    if (fs.existsSync(branchSdksPath)) {
+      targetPath = branchSdksPath;
+    }
+  }
+
+  if (!fs.existsSync(targetPath)) {
+    throw new DevPatchError('Không tìm thấy dữ liệu data/sdks.json.', 404);
+  }
+
+  const raw = JSON.parse(fs.readFileSync(targetPath, 'utf8')) as unknown;
+  const validated = validateSdkRegistry(raw);
+  if (!validated.ok) {
+    throw new Error(`SDK registry validation error:\n${validated.errors.join('\n')}`);
+  }
+  return validated.data;
+}
+
+export function saveSdkRegistryToDisk(
+  rootDir: string,
+  rawRegistry: unknown,
+  branchId?: string,
+): { ok: true; file: string; sdkCount: number; releaseCount: number } {
+  const validated = validateSdkRegistry(rawRegistry);
+  if (!validated.ok) {
+    throw new DevPatchError(validated.errors[0] ?? 'Dữ liệu SDK không hợp lệ.', 400, validated.errors);
+  }
+
+  const dataDir = path.resolve(rootDir, 'data');
+  const manifestPath = path.resolve(dataDir, 'app.json');
+  if (!fs.existsSync(manifestPath)) {
+    throw new DevPatchError('Không tìm thấy data/app.json.', 404);
+  }
+
+  const baseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as AppManifest;
+  const defaultBranchId = resolveDefaultBranchId(baseManifest);
+  const cleanBranchId = branchId?.trim();
+  const isBranchOverride = Boolean(cleanBranchId && cleanBranchId !== defaultBranchId);
+
+  let targetPath = path.resolve(dataDir, 'sdks.json');
+  let reportedFile = 'sdks.json';
+
+  if (isBranchOverride && cleanBranchId) {
+    const branchDir = resolveBranchDir(dataDir, cleanBranchId);
+    if (!fs.existsSync(branchDir)) {
+      throw new DevPatchError(`Không tìm thấy thư mục nhánh "${cleanBranchId}".`, 404);
+    }
+    readBranchManifest(branchDir, cleanBranchId);
+    targetPath = path.resolve(branchDir, 'sdks.json');
+    if (!targetPath.startsWith(branchDir + path.sep)) {
+      throw new DevPatchError(`Đường dẫn lưu SDK vượt phạm vi nhánh "${cleanBranchId}".`, 400);
+    }
+    reportedFile = `branches/${cleanBranchId}/sdks.json`;
+  }
+
+  writeFileAtomic(targetPath, JSON.stringify(validated.data, null, 2) + '\n');
+  const releaseCount = validated.data.sdks.reduce((sum, s) => sum + s.releases.length, 0);
+  return {
+    ok: true,
+    file: reportedFile,
+    sdkCount: validated.data.sdks.length,
+    releaseCount,
+  };
+}
+
+export function loadCodebaseRegistryForBranch(
+  rootDir: string,
+  branchId?: string,
+): CodebaseRegistryFile {
+  const dataDir = path.join(rootDir, 'data');
+  const baseManifest = readBaseManifest(dataDir);
+  const defaultId = resolveDefaultBranchId(baseManifest);
+  const cleanBranchId = branchId?.trim();
+
+  let targetPath = path.join(dataDir, 'codebase.json');
+  if (cleanBranchId && cleanBranchId !== defaultId) {
+    const branchDir = resolveBranchDir(dataDir, cleanBranchId);
+    if (!fs.existsSync(branchDir)) {
+      throw new DevPatchError(`Không tìm thấy thư mục nhánh "${cleanBranchId}".`, 404);
+    }
+    const branchCodebasePath = path.join(branchDir, 'codebase.json');
+    if (fs.existsSync(branchCodebasePath)) {
+      targetPath = branchCodebasePath;
+    }
+  }
+
+  if (!fs.existsSync(targetPath)) {
+    throw new DevPatchError('Không tìm thấy dữ liệu data/codebase.json.', 404);
+  }
+
+  const raw = JSON.parse(fs.readFileSync(targetPath, 'utf8')) as unknown;
+  const validated = validateCodebaseRegistry(raw);
+  if (!validated.ok) {
+    throw new Error(`Codebase registry validation error:\n${validated.errors.join('\n')}`);
+  }
+  return validated.data;
+}
+
+export function saveCodebaseRegistryToDisk(
+  rootDir: string,
+  rawRegistry: unknown,
+  branchId?: string,
+): { ok: true; file: string; fileCount: number; playbookCount: number } {
+  const validated = validateCodebaseRegistry(rawRegistry);
+  if (!validated.ok) {
+    throw new DevPatchError(
+      validated.errors[0] ?? 'Dữ liệu Codebase không hợp lệ.',
+      400,
+      validated.errors,
+    );
+  }
+
+  const dataDir = path.resolve(rootDir, 'data');
+  const manifestPath = path.resolve(dataDir, 'app.json');
+  if (!fs.existsSync(manifestPath)) {
+    throw new DevPatchError('Không tìm thấy data/app.json.', 404);
+  }
+
+  const baseManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as AppManifest;
+  const defaultBranchId = resolveDefaultBranchId(baseManifest);
+  const cleanBranchId = branchId?.trim();
+  const isBranchOverride = Boolean(cleanBranchId && cleanBranchId !== defaultBranchId);
+
+  let targetPath = path.resolve(dataDir, 'codebase.json');
+  let reportedFile = 'codebase.json';
+
+  if (isBranchOverride && cleanBranchId) {
+    const branchDir = resolveBranchDir(dataDir, cleanBranchId);
+    if (!fs.existsSync(branchDir)) {
+      throw new DevPatchError(`Không tìm thấy thư mục nhánh "${cleanBranchId}".`, 404);
+    }
+    readBranchManifest(branchDir, cleanBranchId);
+    targetPath = path.resolve(branchDir, 'codebase.json');
+    if (!targetPath.startsWith(branchDir + path.sep)) {
+      throw new DevPatchError(
+        `Đường dẫn lưu Codebase vượt phạm vi nhánh "${cleanBranchId}".`,
+        400,
+      );
+    }
+    reportedFile = `branches/${cleanBranchId}/codebase.json`;
+  }
+
+  writeFileAtomic(targetPath, JSON.stringify(validated.data, null, 2) + '\n');
+  return {
+    ok: true,
+    file: reportedFile,
+    fileCount: validated.data.files.length,
+    playbookCount: validated.data.playbooks.length,
+  };
+}
+
 export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
   let resolvedConfig: ResolvedConfig;
   let techOnlyMedia: string[] = [];
 
   const invalidateFlowModules = (server: ViteDevServer) => {
-    for (const id of [RESOLVED_VIRTUAL_ID, RESOLVED_VIRTUAL_BRANCHES_ID]) {
+    for (const id of [
+      RESOLVED_VIRTUAL_ID,
+      RESOLVED_VIRTUAL_BRANCHES_ID,
+      RESOLVED_VIRTUAL_SDK_REGISTRY_ID,
+      RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID,
+    ]) {
       const mod = server.moduleGraph.getModuleById(id);
       if (mod) {
         server.moduleGraph.invalidateModule(mod);
       }
     }
     for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
-      if (id.startsWith(RESOLVED_VIRTUAL_BRANCH_PREFIX)) {
+      if (
+        id.startsWith(RESOLVED_VIRTUAL_BRANCH_PREFIX) ||
+        id.startsWith(RESOLVED_VIRTUAL_SDK_BRANCH_PREFIX) ||
+        id.startsWith(RESOLVED_VIRTUAL_CODEBASE_BRANCH_PREFIX)
+      ) {
         server.moduleGraph.invalidateModule(mod);
       }
     }
@@ -664,6 +853,9 @@ export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
               gitSnapshot: true,
               sourcePeek: true,
               gitStatus: true,
+              sdkRegistrySave: true,
+              codebaseRegistrySave: true,
+              codebaseScan: true,
             },
             vbotWork: {
               configured: Boolean(resolveVbotWorkAuthHeader(resolvedConfig.root)),
@@ -794,18 +986,238 @@ export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
           }
         });
       });
+
+      server.middlewares.use('/__vbot-dev/save-sdks', (req, res, next) => {
+        if (req.method !== 'POST') return next();
+
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+        let overflowed = false;
+
+        req.on('data', (chunk: Uint8Array | string) => {
+          if (overflowed) return;
+          const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+          totalBytes += buf.byteLength;
+          if (totalBytes > MAX_SDK_SAVE_BODY_BYTES) {
+            overflowed = true;
+            res.statusCode = 413;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: 'Payload vượt quá giới hạn 2MB.' }));
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        req.on('end', () => {
+          if (overflowed) return;
+          try {
+            const rawText = Buffer.concat(chunks).toString('utf8');
+            const parsedBody = rawText ? (JSON.parse(rawText) as unknown) : null;
+            const rawRegistry =
+              parsedBody && typeof parsedBody === 'object' && 'registry' in parsedBody
+                ? (parsedBody as { registry?: unknown }).registry
+                : parsedBody;
+            const rawBranchId =
+              parsedBody && typeof parsedBody === 'object'
+                ? (parsedBody as { branchId?: unknown }).branchId
+                : undefined;
+            const branchId = typeof rawBranchId === 'string' ? rawBranchId : undefined;
+            const result = saveSdkRegistryToDisk(resolvedConfig.root, rawRegistry, branchId);
+
+            invalidateFlowModules(server);
+
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            if (err instanceof DevPatchError) {
+              res.statusCode = err.statusCode;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: err.message,
+                  errors: err.details ?? [err.message],
+                }),
+              );
+              return;
+            }
+            const msg = err instanceof Error ? err.message : 'Lỗi không xác định khi lưu SDK.';
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: msg, errors: [msg] }));
+          }
+        });
+      });
+
+      server.middlewares.use('/__vbot-dev/save-codebase', (req, res, next) => {
+        if (req.method !== 'POST') return next();
+
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+        let overflowed = false;
+
+        req.on('data', (chunk: Uint8Array | string) => {
+          if (overflowed) return;
+          const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+          totalBytes += buf.byteLength;
+          if (totalBytes > MAX_SDK_SAVE_BODY_BYTES) {
+            overflowed = true;
+            res.statusCode = 413;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: 'Payload vượt quá giới hạn 2MB.' }));
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        req.on('end', () => {
+          if (overflowed) return;
+          try {
+            const rawText = Buffer.concat(chunks).toString('utf8');
+            const parsedBody = rawText ? (JSON.parse(rawText) as unknown) : null;
+            const rawRegistry =
+              parsedBody && typeof parsedBody === 'object' && 'registry' in parsedBody
+                ? (parsedBody as { registry?: unknown }).registry
+                : parsedBody;
+            const rawBranchId =
+              parsedBody && typeof parsedBody === 'object'
+                ? (parsedBody as { branchId?: unknown }).branchId
+                : undefined;
+            const branchId = typeof rawBranchId === 'string' ? rawBranchId : undefined;
+            const result = saveCodebaseRegistryToDisk(resolvedConfig.root, rawRegistry, branchId);
+
+            invalidateFlowModules(server);
+
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            if (err instanceof DevPatchError) {
+              res.statusCode = err.statusCode;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(
+                JSON.stringify({
+                  ok: false,
+                  error: err.message,
+                  errors: err.details ?? [err.message],
+                }),
+              );
+              return;
+            }
+            const msg =
+              err instanceof Error ? err.message : 'Lỗi không xác định khi lưu Codebase.';
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: msg, errors: [msg] }));
+          }
+        });
+      });
     },
     resolveId(id) {
       if (id === VIRTUAL_ID) return RESOLVED_VIRTUAL_ID;
       if (id === VIRTUAL_BRANCHES_ID) return RESOLVED_VIRTUAL_BRANCHES_ID;
+      if (id === VIRTUAL_SDK_REGISTRY_ID) return RESOLVED_VIRTUAL_SDK_REGISTRY_ID;
+      if (id === VIRTUAL_CODEBASE_REGISTRY_ID) return RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID;
       if (id.startsWith(VIRTUAL_BRANCH_PREFIX) && buildTarget === 'internal') {
         const branchId = id.slice(VIRTUAL_BRANCH_PREFIX.length);
         if (SAFE_BRANCH_ID_RE.test(branchId)) {
           return '\0' + id;
         }
       }
+      if (id.startsWith(VIRTUAL_SDK_BRANCH_PREFIX) && buildTarget === 'internal') {
+        const branchId = id.slice(VIRTUAL_SDK_BRANCH_PREFIX.length);
+        if (SAFE_BRANCH_ID_RE.test(branchId)) {
+          return '\0' + id;
+        }
+      }
+      if (id.startsWith(VIRTUAL_CODEBASE_BRANCH_PREFIX) && buildTarget === 'internal') {
+        const branchId = id.slice(VIRTUAL_CODEBASE_BRANCH_PREFIX.length);
+        if (SAFE_BRANCH_ID_RE.test(branchId)) {
+          return '\0' + id;
+        }
+      }
     },
     load(id) {
+      if (id === RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID) {
+        if (buildTarget === 'public') {
+          return [
+            'export const defaultCodebaseRegistry = null;',
+            'export async function loadBranchCodebaseRegistry() {',
+            '  return null;',
+            '}',
+          ].join('\n');
+        }
+        const defaultCodebaseRegistry = loadCodebaseRegistryForBranch(resolvedConfig.root);
+        const branches = listAvailableBranches(resolvedConfig.root);
+        const defaultBranchId = branches[0]?.id ?? 'Nam-dev';
+        const cases = branches
+          .map((b) => {
+            if (b.id === defaultBranchId) {
+              return `    case ${JSON.stringify(b.id)}:\n      return defaultCodebaseRegistry;`;
+            }
+            const importTarget = `${VIRTUAL_CODEBASE_BRANCH_PREFIX}${b.id}`;
+            return `    case ${JSON.stringify(b.id)}:\n      return (await import(${JSON.stringify(importTarget)})).default;`;
+          })
+          .join('\n');
+        return [
+          `export const defaultCodebaseRegistry = ${JSON.stringify(defaultCodebaseRegistry)};`,
+          'export async function loadBranchCodebaseRegistry(branchId) {',
+          '  switch (branchId) {',
+          cases,
+          '    default:',
+          '      return defaultCodebaseRegistry;',
+          '  }',
+          '}',
+        ].join('\n');
+      }
+
+      if (id.startsWith(RESOLVED_VIRTUAL_CODEBASE_BRANCH_PREFIX)) {
+        if (buildTarget !== 'internal') return;
+        const branchId = id.slice(RESOLVED_VIRTUAL_CODEBASE_BRANCH_PREFIX.length);
+        const codebaseRegistry = loadCodebaseRegistryForBranch(resolvedConfig.root, branchId);
+        return `export default ${JSON.stringify(codebaseRegistry)};`;
+      }
+      if (id === RESOLVED_VIRTUAL_SDK_REGISTRY_ID) {
+        if (buildTarget === 'public') {
+          return [
+            'export const defaultSdkRegistry = null;',
+            'export async function loadBranchSdkRegistry() {',
+            '  return null;',
+            '}',
+          ].join('\n');
+        }
+        const defaultSdkRegistry = loadSdkRegistryForBranch(resolvedConfig.root);
+        const branches = listAvailableBranches(resolvedConfig.root);
+        const defaultBranchId = branches[0]?.id ?? 'Nam-dev';
+        const cases = branches
+          .map((b) => {
+            if (b.id === defaultBranchId) {
+              return `    case ${JSON.stringify(b.id)}:\n      return defaultSdkRegistry;`;
+            }
+            const importTarget = `${VIRTUAL_SDK_BRANCH_PREFIX}${b.id}`;
+            return `    case ${JSON.stringify(b.id)}:\n      return (await import(${JSON.stringify(importTarget)})).default;`;
+          })
+          .join('\n');
+        return [
+          `export const defaultSdkRegistry = ${JSON.stringify(defaultSdkRegistry)};`,
+          'export async function loadBranchSdkRegistry(branchId) {',
+          '  switch (branchId) {',
+          cases,
+          '    default:',
+          '      return defaultSdkRegistry;',
+          '  }',
+          '}',
+        ].join('\n');
+      }
+
+      if (id.startsWith(RESOLVED_VIRTUAL_SDK_BRANCH_PREFIX)) {
+        if (buildTarget !== 'internal') return;
+        const branchId = id.slice(RESOLVED_VIRTUAL_SDK_BRANCH_PREFIX.length);
+        const sdkRegistry = loadSdkRegistryForBranch(resolvedConfig.root, branchId);
+        return `export default ${JSON.stringify(sdkRegistry)};`;
+      }
+
       if (id === RESOLVED_VIRTUAL_BRANCHES_ID) {
         if (buildTarget === 'public') {
           return [

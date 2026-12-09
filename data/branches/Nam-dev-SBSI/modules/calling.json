@@ -80,23 +80,25 @@
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Gọi ra từ bàn phím số, danh bạ hoặc từ Mini App khách hàng; cho phép chọn đầu số Hotline hiển thị với người nghe.",
-            "tech": "iOS qua VPMAppService+CallOut / PrepareCallViewController / TelephoneSDK (PJSIP); Android qua UtilsKotlin.createCall -> CreateCallActivity -> ChooseHotlineCallBottomSheet -> VBotPhone.startOutgoingCall (PJSIP)."
+            "overview": "Gọi ra từ bàn phím số, danh bạ hoặc từ Mini App khách hàng; tự phân giải số máy lẻ thành viên/nhóm, chặn tự gọi chính mình và cho phép chọn đầu số Hotline hiển thị với người nghe.",
+            "tech": "iOS qua DialPadCallResolver + VPMAppService+CallOut / PrepareCallViewController / TelephoneSDK (PJSIP); Android qua DialPadCallResolver + NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity -> ChooseHotlineCallBottomSheet -> VBotPhone.startOutgoingCall (PJSIP)."
           },
           "techDetail": {
-            "platformDiffNote": "Cả iOS (PrepareCallViewController) và Android đều ghép chuỗi SIP dạng \"$hotline*$idProject*$phone\" hoặc \"$idProject*$phone\". Khác biệt ở tên hiển thị: iOS lưu suppliedCallerName cho mọi nguồn (Mini App, Danh bạ, Autodial); Android chỉ gán CallModel.miniAppDisplayName cho Mini App & Autodial — gọi từ Danh bạ / Dialpad vẫn tra lại tên theo CRM > SQLite > Phone.",
+            "platformDiffNote": "Cả iOS (DialPadCallResolver.swift) và Android (DialPadCallResolver.kt) đã đồng bộ giải mã số máy lẻ thành viên/nhóm, chặn gọi cho chính mình (SelfMember) và làm sạch target SIP trước khi gọi. Khác biệt còn lại ở tên hiển thị: iOS lưu suppliedCallerName cho mọi nguồn, Android chỉ gán CallModel.miniAppDisplayName cho Mini App & Autodial.",
             "codeRefs": [
+              "VBot/Controller/NewController/CallVC/MainDialPad/DialPadCallResolver.swift",
               "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallOut.swift",
               "VBot/Controller/NewController/CallVC/PrepareCallViewController.swift"
             ],
             "byPlatform": {
               "android": {
-                "summary": "NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity kiểm tra quyền RECORD_AUDIO, chọn Hotline qua ChooseHotlineCallBottomSheet và khởi tạo phiên gọi PJSIP với chuỗi \"$hotline*$idProject*$phone\".",
+                "summary": "DialPadCallResolver + NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity kiểm tra quyền RECORD_AUDIO, chọn Hotline qua ChooseHotlineCallBottomSheet và khởi tạo phiên gọi PJSIP với chuỗi \"$hotline*$idProject*$phone\".",
                 "apisOrEvents": [
                   "GET api/Hotline/getAllForCallByProject",
                   "VBotPhone.startOutgoingCall (PJSIP INVITE)"
                 ],
                 "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/DialPadCallResolver.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/NumberPadActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UtilsKotlin.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/CreateCallActivity.kt",
@@ -252,16 +254,16 @@
         },
         {
           "id": "call-incall-miniapps",
-          "label": "Mini App trong cuộc gọi (4/41 — Chưa dùng trên Nam-dev-SBSI)",
-          "techLabel": "inCallOnlyMiniApps (4 Mini App — Nam-dev-SBSI dùng Native UI)",
+          "label": "Mini App trong cuộc gọi (4/41 — Android đã bật Transfer In-call)",
+          "techLabel": "inCallOnlyMiniApps (Android bật In-call Transfer Mini App 2f8c40a vs iOS Native UI)",
           "kind": "module",
           "audience": "tech",
           "summary": {
-            "overview": "4 Mini App chuyên biệt phục vụ thao tác trong cuộc gọi (Ghi chú, Gắn thẻ, Chuyển tiếp, Thêm thành viên); trên phiên bản hiện tại các thao tác này đang chạy trực tiếp bằng giao diện Native.",
-            "tech": "Android MiniAppHelper lọc bỏ 4 inCallOnlyMiniApps (vb-ma-call-note, vb-ma-call-tag, vb-ma-call-transfer, vb-ma-call-add-member) khỏi FeatureFragment; iOS và Android trên nhánh Nam-dev-SBSI đều chưa đăng ký CallActionBridgeHelper.SUPPORTED_ACTIONS và xử lý nút trong cuộc gọi hoàn toàn bằng Native UI + DTMF."
+            "overview": "4 Mini App chuyên biệt phục vụ thao tác trong cuộc gọi (Ghi chú, Gắn thẻ, Chuyển tiếp, Thêm thành viên); trên nhánh Nam-dev-SBSI, Android đã kích hoạt luồng Chuyển tiếp cuộc gọi qua Mini App Bridge.",
+            "tech": "Android (2f8c40a, 2026-11-27) đã bật In-call Transfer Mini App & call action bridge trong NewCallActivity.kt và MiniAppHelper.kt (vẫn ẩn 3/4 app còn lại khỏi FeatureFragment); iOS trên Nam-dev-SBSI vẫn xử lý bằng Native UI + DTMF."
           },
           "techDetail": {
-            "platformDiffNote": "Android khai báo rõ tập inCallOnlyMiniApps trong MiniAppHelper.kt để ẩn khỏi Trang Tính năng; iOS không bật CallActionBridgeHelper trên Nam-dev-SBSI.",
+            "platformDiffNote": "Android (2f8c40a) đã kích hoạt mở Mini App Chuyển tiếp trong cuộc gọi và call action bridge từ NewCallActivity + MiniAppHelper; iOS giữ Native UI trên NewCallViewController.",
             "codeRefs": [
               "VBot/Service/MiniAppService.swift",
               "VBot/Controller/NewController/CallVC/new/NewCallViewController.swift"
@@ -275,7 +277,7 @@
                 ]
               },
               "android": {
-                "summary": "MiniAppHelper.inCallOnlyMiniApps lọc 4 app khỏi Hub; NewCallActivity & CallForwardBottomSheet dùng UI Native.",
+                "summary": "NewCallActivity + MiniAppHelper hỗ trợ In-call Transfer Mini App và Call Action Bridge (commit 2f8c40a).",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt"
@@ -284,13 +286,13 @@
             },
             "parityAssessment": {
               "code": "CALL-28",
-              "verdict": "synced",
-              "sameLogic": true,
+              "verdict": "logic_diff",
+              "sameLogic": false,
               "sameOutcome": true,
-              "needsFix": "no",
-              "explanation": "Cả iOS và Android đều thống nhất dùng Native UI trong cuộc gọi và không kích hoạt CallActionBridgeHelper cho 4 Mini App in-call trên nhánh Nam-dev-SBSI.",
-              "recommendation": "Không cần sửa — hành vi 2 nền tảng giống nhau.",
-              "fixTarget": "none"
+              "needsFix": "consider",
+              "explanation": "Trên nhánh Nam-dev-SBSI, Android đã bật In-call Transfer Mini App + call action bridge (2f8c40a), trong khi iOS vẫn giữ Native UI.",
+              "recommendation": "Xác nhận với PO lộ trình bật đồng bộ In-call Transfer Mini App cho iOS trên Nam-dev-SBSI.",
+              "fixTarget": "ios"
             }
           },
           "relatedNodeIds": [
@@ -1133,7 +1135,7 @@
           "techDetail": {
             "platformDiffNote": "Cả iOS và Android chỉ cho chuyển tiếp khi cuộc gọi đã ACTIVE; iOS dùng ChildCallSelectMemberVC (kèm ContactV2Repository & ContactV2AdvancedFilterBottomSheet) / CCallOutDialForwardVC / ConfirmAskForwardVC; Android dùng CallForwardBottomSheet làm sheet chính, TransferCallBottomSheet chỉ hiện 2 lựa chọn khi chọn Thành viên.",
             "edgeCases": [
-              "ChildCallSelectMemberViewController sử dụng ContactV2Repository và ContactV2AdvancedFilterBottomSheet cho tab Danh bạ V2 (TelemetryManager.shouldShowContactForward hiện có 0 caller trên Nam-dev-SBSI)"
+              "ChildCallSelectMemberViewController và CallForwardBottomSheet đều áp dụng cổng whitelist Remote Config cho tab Danh bạ V2 (39ed6fb / 4080f2a)"
             ],
             "codeRefs": [
               "VBot/Controller/CallVC/MainCallVC/CallOut/ConfirmAskForwardViewController.swift",
