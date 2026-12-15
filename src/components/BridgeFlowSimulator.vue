@@ -34,6 +34,7 @@ const props = defineProps<{
   selectedFlowId: string;
   selectedSubFlowId?: string;
   platformMode: PlatformViewMode;
+  hideCanvasLinks?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -369,7 +370,7 @@ onBeforeUnmount(() => {
         </div>
 
         <button
-          v-if="activeRelatedNodeId"
+          v-if="activeRelatedNodeId && !props.hideCanvasLinks"
           type="button"
           class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-cyan-500/40 dark:hover:bg-cyan-500/15 dark:hover:text-cyan-300"
           @click="emit('jumpNode', activeRelatedNodeId)"

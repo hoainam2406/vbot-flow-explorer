@@ -117,7 +117,7 @@ const emit = defineEmits<{
   saveLocal: [];
   importJson: [rawJson: string];
   jumpNode: [nodeId: string];
-  openMiniAppStudio: [];
+  openMiniAppStudio: [tab?: 'sandbox' | 'ui-kit'];
   openSourcePeek: [context: SourcePeekLaunchContext];
 }>();
 
@@ -1165,10 +1165,10 @@ onBeforeUnmount(() => {
                     v-if="selectedSdk.group === 'miniapp'"
                     type="button"
                     class="inline-flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-100 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500/25 dark:hover:text-cyan-100"
-                    @click="emit('openMiniAppStudio')"
+                    @click="emit('openMiniAppStudio', selectedSdk.id === 'miniapp-ui' ? 'ui-kit' : undefined)"
                   >
                     <ArrowLeftRight class="h-3.5 w-3.5" />
-                    Mở Mini App Studio
+                    {{ selectedSdk.id === 'miniapp-ui' ? 'Mở UI Kit Playground' : 'Mở Mini App Studio' }}
                   </button>
                   <button
                     type="button"

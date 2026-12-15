@@ -55,9 +55,9 @@ export const STUDIO_TOUR_STEPS: StudioTourStep[] = [
     id: 'modal-tabs',
     stepNumber: 1,
     targetSelector: '[data-studio-tour="modal-tabs"]',
-    title: 'Bản đồ 6 Tab của Cầu nối Mini App',
+    title: 'Bản đồ 7 Tab của Cầu nối Mini App',
     description:
-      'Thanh này chia rõ từng công cụ: Dev Studio · Mô phỏng (thử trực tiếp), Chạy thử luồng (sơ đồ tuần tự), Tra cứu Hàm & Event, Danh mục 42 Mini App, Quản lý Quyền (RBAC) và Lệch iOS ↔ Android.',
+      'Thanh này chia rõ từng công cụ: Dev Studio · Mô phỏng (thử trực tiếp), Chạy thử luồng (sơ đồ tuần tự), Tra cứu Hàm & Event, UI Kit (@vbotma/ui), Danh mục 42 Mini App, Quản lý Quyền (RBAC) và Lệch iOS ↔ Android.',
     tip: 'Nếu mới bắt đầu làm Mini App, bạn chỉ cần ở tab "Dev Studio · Mô phỏng" và xem thêm tab "Lệch iOS ↔ Android".',
     requiredView: 'sandbox',
   },
@@ -241,6 +241,7 @@ export type BridgeModalTabId =
   | 'sandbox'
   | 'simulator'
   | 'protocol'
+  | 'ui-kit'
   | 'catalog'
   | 'permissions'
   | 'parity';
@@ -266,6 +267,11 @@ export const BRIDGE_MODAL_TABS_GUIDE: BridgeTabGuideItem[] = [
     tab: 'protocol',
     label: 'Tra cứu Hàm & Event',
     whenToUse: 'Từ điển đầy đủ mọi hàm Core SDK, Custom Host Action và Push Event kèm code native hai HĐH.',
+  },
+  {
+    tab: 'ui-kit',
+    label: 'UI Kit (@vbotma/ui)',
+    whenToUse: 'Xem giao diện thật Svelte 5 của 61 nhóm component, chỉnh props trực tiếp và copy import/code sử dụng.',
   },
   {
     tab: 'catalog',

@@ -1,0 +1,4747 @@
+{
+  "schemaVersion": 1,
+  "packageName": "@vbotma/ui",
+  "version": "1.8.3",
+  "syncedAt": "2026-12-15",
+  "repoName": "VBotDevTeam/vb-ma-ui",
+  "installSnippet": "// package.json (pnpm v9+ bắt buộc whitelist build script)\n\"dependencies\": {\n  \"@vbotma/ui\": \"github:VBotDevTeam/vb-ma-ui#v1.8.3\"\n},\n\"pnpm\": {\n  \"onlyBuiltDependencies\": [\"@vbotma/ui\", \"@vbotma/sdk\"]\n}",
+  "cssSetupSnippet": "/* src/routes/layout.css (Tailwind CSS v4) */\n@source \"../../node_modules/@vbotma/ui/dist\";",
+  "categories": [
+    {
+      "id": "core_layout",
+      "label": "Core Mini App & State",
+      "description": "Header điều hướng iOS, PullToRefresh, LoadMore, Loading/Empty/Error state."
+    },
+    {
+      "id": "actions_feedback",
+      "label": "Hành động & Phản hồi",
+      "description": "Button, Chip, Badge, Toggle, Alert, Progress, Spinner, Sonner Toast."
+    },
+    {
+      "id": "inputs_forms",
+      "label": "Form & Nhập liệu",
+      "description": "Input, InputOTP, Textarea, Switch, Checkbox, Slider, Field và Form validation."
+    },
+    {
+      "id": "selection_datetime",
+      "label": "Chọn lựa & Ngày giờ",
+      "description": "DrawerSelect, Select, Calendar, DatePicker, Time drum iOS và TimePicker."
+    },
+    {
+      "id": "overlays_sheets",
+      "label": "Popup, Drawer & Overlay",
+      "description": "Dialog, AlertDialog, Vaul Drawer, Sheet, Popover, DropdownMenu, Tooltip."
+    },
+    {
+      "id": "data_display",
+      "label": "Hiển thị dữ liệu & Danh sách",
+      "description": "Avatar, Card, ListGroup, SettingsList, StatGrid, Table, Item, Carousel."
+    },
+    {
+      "id": "navigation",
+      "label": "Điều hướng & Bố cục",
+      "description": "Tabs, Breadcrumb, Pagination, Accordion, Collapsible, ScrollArea, Separator."
+    }
+  ],
+  "components": [
+    {
+      "id": "header",
+      "name": "Header",
+      "category": "core_layout",
+      "origin": "vbot_core",
+      "stageLayout": "mobile_page",
+      "description": "Thanh điều hướng iOS cố định trên cùng của Mini App, tự đồng bộ cấu hình qua setHeader(), hỗ trợ safe-area-inset-top, nút Back ($app/navigation) và nút Close (postEvent(\"close\")).",
+      "importPath": "@vbotma/ui",
+      "importStyle": "named",
+      "exports": [
+        "Header",
+        "getHeaderConfig",
+        "setHeader"
+      ],
+      "sourceFiles": [
+        "src/lib/header/Header.svelte",
+        "src/lib/stores/header.svelte.ts"
+      ],
+      "dependencies": [
+        "$app",
+        "@lucide/svelte",
+        "@vbotma/sdk",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề (title)",
+          "type": "text",
+          "defaultValue": "Danh bạ Mini App"
+        },
+        {
+          "key": "showBack",
+          "label": "Hiện nút Back (showBack)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "showClose",
+          "label": "Hiện nút Close (showClose)",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "closeIcon",
+          "label": "Icon nút Close",
+          "type": "select",
+          "defaultValue": "x",
+          "options": [
+            {
+              "label": "X (Đóng)",
+              "value": "x"
+            },
+            {
+              "label": "Back (<)",
+              "value": "back"
+            }
+          ]
+        },
+        {
+          "key": "showRightAction",
+          "label": "Hiện rightActions",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "showBottomContent",
+          "label": "Hiện bottomContent (Search)",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "root-close",
+          "label": "Màn gốc (Close X)",
+          "props": {
+            "title": "Trang chủ",
+            "showBack": false,
+            "showClose": true,
+            "closeIcon": "x"
+          }
+        },
+        {
+          "id": "sub-search",
+          "label": "Trang con + Search bar",
+          "props": {
+            "title": "Lịch sử cuộc gọi",
+            "showBack": true,
+            "showClose": false,
+            "showBottomContent": true
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "title",
+          "type": "string",
+          "defaultValue": "\"\"",
+          "description": "Tiêu đề căn giữa trong Header (cấu hình qua setHeader)."
+        },
+        {
+          "name": "showBack",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Hiển thị nút quay lại trang trước."
+        },
+        {
+          "name": "showClose",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Hiển thị nút đóng Mini App (gọi @vbotma/sdk postEvent(\"close\"))."
+        },
+        {
+          "name": "closeIcon",
+          "type": "\"x\" | \"back\"",
+          "defaultValue": "\"x\"",
+          "description": "Kiểu icon hiển thị khi showClose=true."
+        },
+        {
+          "name": "rightActions",
+          "type": "Snippet",
+          "description": "Khu vực nút thao tác bên phải Header."
+        },
+        {
+          "name": "bottomContent",
+          "type": "Snippet",
+          "description": "Phần mở rộng bên dưới (ô tìm kiếm, chip lọc)."
+        }
+      ]
+    },
+    {
+      "id": "pull-to-refresh",
+      "name": "PullToRefresh",
+      "category": "core_layout",
+      "origin": "vbot_core",
+      "stageLayout": "mobile_page",
+      "description": "Vùng cuộn hỗ trợ kéo xuống để làm mới dữ liệu theo chuẩn iOS, gọi callback onRefresh() hoặc invalidateAll() của SvelteKit.",
+      "importPath": "@vbotma/ui",
+      "importStyle": "named",
+      "exports": [
+        "PullToRefresh"
+      ],
+      "sourceFiles": [
+        "src/lib/pull-to-refresh/PullToRefresh.svelte"
+      ],
+      "dependencies": [
+        "$app",
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "threshold",
+          "label": "Ngưỡng kéo (threshold px)",
+          "type": "number",
+          "defaultValue": 80,
+          "min": 40,
+          "max": 160,
+          "step": 10
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "onRefresh",
+          "type": "() => Promise<void>",
+          "description": "Hàm bất đồng bộ thực thi khi kéo vượt ngưỡng."
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "defaultValue": "80",
+          "description": "Khoảng cách kéo tối thiểu (px)."
+        },
+        {
+          "name": "scrollContainer",
+          "type": "HTMLElement",
+          "bindable": true,
+          "description": "Tham chiếu container cuộn bên trong."
+        }
+      ],
+      "notes": [
+        "Trên desktop không có TouchEvent, hãy dùng nút \"Giả lập kéo làm mới\" trong preview hoặc bật Touch simulation ở DevTools."
+      ]
+    },
+    {
+      "id": "load-more",
+      "name": "LoadMore",
+      "category": "core_layout",
+      "origin": "vbot_core",
+      "stageLayout": "mobile_page",
+      "description": "Sentinel tự động tải thêm dữ liệu bằng IntersectionObserver khi người dùng cuộn tới cuối danh sách.",
+      "importPath": "@vbotma/ui",
+      "importStyle": "named",
+      "exports": [
+        "LoadMore"
+      ],
+      "sourceFiles": [
+        "src/lib/load-more/LoadMore.svelte",
+        "src/lib/load-more/index.ts"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "hasMore",
+          "label": "Còn dữ liệu (hasMore)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "showNoMore",
+          "label": "Hiện thông báo hết dữ liệu",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "noMoreText",
+          "label": "Chữ hết dữ liệu",
+          "type": "text",
+          "defaultValue": "Không còn dữ liệu"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "onLoadMore",
+          "type": "() => Promise<void>",
+          "required": true,
+          "description": "Callback tải trang tiếp theo."
+        },
+        {
+          "name": "loading",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái đang tải."
+        },
+        {
+          "name": "hasMore",
+          "type": "boolean",
+          "defaultValue": "true",
+          "description": "Còn trang tiếp theo để tải hay không."
+        },
+        {
+          "name": "showNoMore",
+          "type": "boolean",
+          "defaultValue": "true",
+          "description": "Hiển thị thông báo khi đã hết dữ liệu."
+        },
+        {
+          "name": "noMoreText",
+          "type": "string",
+          "defaultValue": "\"Không còn dữ liệu\"",
+          "description": "Nội dung khi hết dữ liệu."
+        }
+      ]
+    },
+    {
+      "id": "center-loading",
+      "name": "CenterLoading",
+      "category": "core_layout",
+      "origin": "vbot_core",
+      "stageLayout": "centered",
+      "description": "Spinner căn giữa hỗ trợ cả chế độ standalone và wrapper overlay với thời gian hiển thị tối thiểu (duration) chống nháy.",
+      "importPath": "@vbotma/ui",
+      "importStyle": "named",
+      "exports": [
+        "CenterLoading"
+      ],
+      "sourceFiles": [
+        "src/lib/center-loading/CenterLoading.svelte",
+        "src/lib/center-loading/index.ts"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "message",
+          "label": "Thông điệp (message)",
+          "type": "text",
+          "defaultValue": "Đang tải dữ liệu..."
+        },
+        {
+          "key": "loading",
+          "label": "Đang tải (loading)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "overlay",
+          "label": "Chế độ phủ lên nội dung (overlay)",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "duration",
+          "label": "Hiển thị tối thiểu (ms)",
+          "type": "number",
+          "defaultValue": 0,
+          "min": 0,
+          "max": 2000,
+          "step": 200
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "message",
+          "type": "string",
+          "defaultValue": "\"\"",
+          "description": "Chú thích hiển thị dưới spinner."
+        },
+        {
+          "name": "loading",
+          "type": "boolean",
+          "description": "Điều khiển bật/tắt mượt với transition fade."
+        },
+        {
+          "name": "overlay",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Bọc children và phủ mờ lên nội dung."
+        },
+        {
+          "name": "duration",
+          "type": "number",
+          "defaultValue": "0",
+          "description": "Thời gian giữ spinner tối thiểu (ms) tránh nhấp nháy."
+        }
+      ]
+    },
+    {
+      "id": "empty-state",
+      "name": "EmptyState",
+      "category": "core_layout",
+      "origin": "vbot_core",
+      "stageLayout": "centered",
+      "description": "Hiển thị trạng thái trống chuẩn VBot với icon minh hoạ, layout dọc/ngang, 4 kích thước và slot action.",
+      "importPath": "@vbotma/ui",
+      "importStyle": "named",
+      "exports": [
+        "EmptyState"
+      ],
+      "sourceFiles": [
+        "src/lib/empty-state/EmptyIcon.svelte",
+        "src/lib/empty-state/EmptyState.svelte",
+        "src/lib/empty-state/index.ts"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề",
+          "type": "text",
+          "defaultValue": "Chưa có dữ liệu"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả",
+          "type": "textarea",
+          "defaultValue": "Hiện tại chưa có bản ghi nào để hiển thị."
+        },
+        {
+          "key": "layout",
+          "label": "Bố cục (layout)",
+          "type": "select",
+          "defaultValue": "vertical",
+          "options": [
+            {
+              "label": "Vertical",
+              "value": "vertical"
+            },
+            {
+              "label": "Horizontal",
+              "value": "horizontal"
+            }
+          ]
+        },
+        {
+          "key": "size",
+          "label": "Kích thước (size)",
+          "type": "select",
+          "defaultValue": "md",
+          "options": [
+            {
+              "label": "XS",
+              "value": "xs"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "MD",
+              "value": "md"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            }
+          ]
+        },
+        {
+          "key": "hideIcon",
+          "label": "Ẩn icon",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "showAction",
+          "label": "Hiện nút hành động",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Tiêu đề trạng thái trống."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Mô tả hướng dẫn chi tiết."
+        },
+        {
+          "name": "layout",
+          "type": "\"vertical\" | \"horizontal\"",
+          "defaultValue": "\"vertical\"",
+          "description": "Hướng sắp xếp icon và nội dung."
+        },
+        {
+          "name": "size",
+          "type": "\"xs\" | \"sm\" | \"md\" | \"lg\"",
+          "defaultValue": "\"md\"",
+          "description": "Tỷ lệ kích thước icon và chữ."
+        },
+        {
+          "name": "mode",
+          "type": "\"inline\" | \"fill\" | \"fullpage\"",
+          "defaultValue": "\"inline\"",
+          "description": "Chế độ chiếm không gian container."
+        }
+      ]
+    },
+    {
+      "id": "error-state",
+      "name": "ErrorState",
+      "category": "core_layout",
+      "origin": "vbot_core",
+      "stageLayout": "centered",
+      "description": "Hiển thị trạng thái lỗi kèm nút thử lại (onRetry) thống nhất giao diện trên toàn bộ Mini App.",
+      "importPath": "@vbotma/ui",
+      "importStyle": "named",
+      "exports": [
+        "ErrorState"
+      ],
+      "sourceFiles": [
+        "src/lib/error-state/ErrorState.svelte",
+        "src/lib/error-state/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề lỗi",
+          "type": "text",
+          "defaultValue": "Không thể kết nối"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả lỗi",
+          "type": "textarea",
+          "defaultValue": "Đã xảy ra sự cố khi tải dữ liệu từ máy chủ."
+        },
+        {
+          "key": "retryLabel",
+          "label": "Chữ nút thử lại",
+          "type": "text",
+          "defaultValue": "Thử lại"
+        },
+        {
+          "key": "size",
+          "label": "Kích thước",
+          "type": "select",
+          "defaultValue": "md",
+          "options": [
+            {
+              "label": "XS",
+              "value": "xs"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "MD",
+              "value": "md"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            }
+          ]
+        },
+        {
+          "key": "hideIcon",
+          "label": "Ẩn icon",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Tiêu đề thông báo lỗi."
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Chi tiết nguyên nhân lỗi."
+        },
+        {
+          "name": "retryLabel",
+          "type": "string",
+          "description": "Nhãn nút thử lại."
+        },
+        {
+          "name": "onRetry",
+          "type": "() => void",
+          "description": "Callback thực thi khi bấm Thử lại."
+        }
+      ]
+    },
+    {
+      "id": "accordion",
+      "name": "Accordion",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Danh sách các mục đóng/mở nội dung dạng đàn xếp (single hoặc multiple).",
+      "importPath": "@vbotma/ui/components/ui/accordion/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Item",
+        "Trigger",
+        "Accordion",
+        "AccordionContent",
+        "AccordionItem",
+        "AccordionTrigger"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/accordion/accordion-content.svelte",
+        "src/lib/components/ui/accordion/accordion-item.svelte",
+        "src/lib/components/ui/accordion/accordion-trigger.svelte",
+        "src/lib/components/ui/accordion/accordion.svelte",
+        "src/lib/components/ui/accordion/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "type",
+          "label": "Chế độ mở (type)",
+          "type": "select",
+          "defaultValue": "single",
+          "options": [
+            {
+              "label": "Mở 1 mục (single)",
+              "value": "single"
+            },
+            {
+              "label": "Mở nhiều mục (multiple)",
+              "value": "multiple"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "type",
+          "type": "\"single\" | \"multiple\"",
+          "required": true,
+          "description": "Cho phép mở 1 hoặc nhiều mục cùng lúc."
+        }
+      ]
+    },
+    {
+      "id": "alert",
+      "name": "Alert",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Khối cảnh báo/thông tin nổi bật kèm tiêu đề và nội dung giải thích.",
+      "importPath": "@vbotma/ui/components/ui/alert/index.js",
+      "importStyle": "named",
+      "exports": [
+        "alertVariants",
+        "Root",
+        "Description",
+        "Title",
+        "Alert",
+        "AlertDescription",
+        "AlertTitle"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/alert/alert-description.svelte",
+        "src/lib/components/ui/alert/alert-title.svelte",
+        "src/lib/components/ui/alert/alert.svelte",
+        "src/lib/components/ui/alert/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề",
+          "type": "text",
+          "defaultValue": "Lưu ý đồng bộ"
+        },
+        {
+          "key": "description",
+          "label": "Nội dung",
+          "type": "textarea",
+          "defaultValue": "Hệ thống sẽ tự động cập nhật trạng thái cuộc gọi theo thời gian thực."
+        },
+        {
+          "key": "variant",
+          "label": "Variant",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "Destructive",
+              "value": "destructive"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "variant",
+          "type": "\"default\" | \"destructive\"",
+          "defaultValue": "\"default\"",
+          "description": "Kiểu cảnh báo thường hoặc lỗi."
+        }
+      ]
+    },
+    {
+      "id": "alert-dialog",
+      "name": "AlertDialog",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Hộp thoại xác nhận hành động quan trọng (bắt buộc người dùng chọn Huỷ hoặc Xác nhận).",
+      "importPath": "@vbotma/ui/components/ui/alert-dialog/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Title",
+        "Action",
+        "Cancel",
+        "Portal",
+        "Footer",
+        "Header",
+        "Trigger",
+        "Overlay",
+        "Content",
+        "Description",
+        "AlertDialog",
+        "AlertDialogTitle",
+        "AlertDialogAction",
+        "AlertDialogCancel",
+        "AlertDialogPortal",
+        "AlertDialogFooter",
+        "AlertDialogHeader",
+        "AlertDialogTrigger",
+        "AlertDialogOverlay",
+        "AlertDialogContent",
+        "AlertDialogDescription"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/alert-dialog/alert-dialog-action.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-cancel.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-content.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-description.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-footer.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-header.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-overlay.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-portal.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-title.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog-trigger.svelte",
+        "src/lib/components/ui/alert-dialog/alert-dialog.svelte",
+        "src/lib/components/ui/alert-dialog/index.ts"
+      ],
+      "dependencies": [
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút mở",
+          "type": "text",
+          "defaultValue": "Xoá chiến dịch"
+        },
+        {
+          "key": "title",
+          "label": "Tiêu đề cảnh báo",
+          "type": "text",
+          "defaultValue": "Xác nhận xoá?"
+        },
+        {
+          "key": "description",
+          "label": "Nội dung cảnh báo",
+          "type": "textarea",
+          "defaultValue": "Hành động này không thể hoàn tác sau khi xác nhận."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái mở của AlertDialog."
+        }
+      ]
+    },
+    {
+      "id": "aspect-ratio",
+      "name": "AspectRatio",
+      "category": "data_display",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Giữ cố định tỷ lệ khung hình cho ảnh/video/banner responsive.",
+      "importPath": "@vbotma/ui/components/ui/aspect-ratio/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "AspectRatio"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/aspect-ratio/aspect-ratio.svelte",
+        "src/lib/components/ui/aspect-ratio/index.ts"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "ratio",
+          "label": "Tỷ lệ (ratio)",
+          "type": "select",
+          "defaultValue": 1.777,
+          "options": [
+            {
+              "label": "16:9",
+              "value": 1.777
+            },
+            {
+              "label": "4:3",
+              "value": 1.333
+            },
+            {
+              "label": "1:1 (Vuông)",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "ratio",
+          "type": "number",
+          "defaultValue": "1",
+          "description": "Tỷ lệ chiều rộng / chiều cao."
+        }
+      ]
+    },
+    {
+      "id": "avatar",
+      "name": "Avatar",
+      "category": "data_display",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Ảnh đại diện custom của VBot: tự lấy chữ cái đầu theo tên và băm màu nền nhất quán theo tên (hoặc nhận màu tuỳ chỉnh), hỗ trợ 6 size + showName.",
+      "importPath": "@vbotma/ui/components/ui/avatar/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Image",
+        "Fallback",
+        "Avatar",
+        "AvatarImage",
+        "AvatarFallback",
+        "AVATAR_SIZE_MAP",
+        "AVATAR_COLOR_MAP",
+        "resolveAvatarColor",
+        "getFallbackChar",
+        "computeFontSize",
+        "resolveContainerSize"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/avatar/avatar-fallback.svelte",
+        "src/lib/components/ui/avatar/avatar-image.svelte",
+        "src/lib/components/ui/avatar/avatar-utils.ts",
+        "src/lib/components/ui/avatar/avatar.svelte",
+        "src/lib/components/ui/avatar/index.ts"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "name",
+          "label": "Tên hiển thị (name)",
+          "type": "text",
+          "defaultValue": "Hoài Nam"
+        },
+        {
+          "key": "size",
+          "label": "Kích thước (size)",
+          "type": "select",
+          "defaultValue": "lg",
+          "options": [
+            {
+              "label": "XS",
+              "value": "xs"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "MD",
+              "value": "md"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            },
+            {
+              "label": "XL",
+              "value": "xl"
+            },
+            {
+              "label": "2XL",
+              "value": "2xl"
+            }
+          ]
+        },
+        {
+          "key": "showName",
+          "label": "Hiện tên bên cạnh (showName)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "color",
+          "label": "Ghi đè màu nền (color)",
+          "type": "color",
+          "defaultValue": "",
+          "options": [
+            {
+              "label": "Tự động theo tên",
+              "value": ""
+            },
+            {
+              "label": "Emerald",
+              "value": "#10b981"
+            },
+            {
+              "label": "Blue",
+              "value": "#3b82f6"
+            },
+            {
+              "label": "Violet",
+              "value": "#8b5cf6"
+            },
+            {
+              "label": "Orange",
+              "value": "#f97316"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "Dùng để tạo chữ cái fallback và băm màu nền tự động."
+        },
+        {
+          "name": "src",
+          "type": "string",
+          "description": "URL ảnh đại diện (fallback về chữ cái nếu ảnh lỗi)."
+        },
+        {
+          "name": "size",
+          "type": "\"xs\" | \"sm\" | \"md\" | \"lg\" | \"xl\" | \"2xl\" | number",
+          "defaultValue": "\"md\"",
+          "description": "Kích thước T-shirt hoặc px."
+        },
+        {
+          "name": "showName",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Hiển thị tên cạnh avatar."
+        }
+      ]
+    },
+    {
+      "id": "badge",
+      "name": "Badge",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nhãn trạng thái nhỏ gọn hiển thị số lượng hoặc phân loại.",
+      "importPath": "@vbotma/ui/components/ui/badge/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Badge",
+        "badgeVariants"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/badge/badge.svelte",
+        "src/lib/components/ui/badge/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nội dung",
+          "type": "text",
+          "defaultValue": "Đang hoạt động"
+        },
+        {
+          "key": "variant",
+          "label": "Variant",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "Secondary",
+              "value": "secondary"
+            },
+            {
+              "label": "Destructive",
+              "value": "destructive"
+            },
+            {
+              "label": "Outline",
+              "value": "outline"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "variant",
+          "type": "\"default\" | \"secondary\" | \"destructive\" | \"outline\"",
+          "defaultValue": "\"default\"",
+          "description": "Kiểu hiển thị Badge."
+        }
+      ]
+    },
+    {
+      "id": "breadcrumb",
+      "name": "Breadcrumb",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Đường dẫn phân cấp trang hiện tại.",
+      "importPath": "@vbotma/ui/components/ui/breadcrumb/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Ellipsis",
+        "Item",
+        "Separator",
+        "Link",
+        "List",
+        "Page",
+        "Breadcrumb",
+        "BreadcrumbEllipsis",
+        "BreadcrumbItem",
+        "BreadcrumbSeparator",
+        "BreadcrumbLink",
+        "BreadcrumbList",
+        "BreadcrumbPage"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/breadcrumb/breadcrumb-ellipsis.svelte",
+        "src/lib/components/ui/breadcrumb/breadcrumb-item.svelte",
+        "src/lib/components/ui/breadcrumb/breadcrumb-link.svelte",
+        "src/lib/components/ui/breadcrumb/breadcrumb-list.svelte",
+        "src/lib/components/ui/breadcrumb/breadcrumb-page.svelte",
+        "src/lib/components/ui/breadcrumb/breadcrumb-separator.svelte",
+        "src/lib/components/ui/breadcrumb/breadcrumb.svelte",
+        "src/lib/components/ui/breadcrumb/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "currentLabel",
+          "label": "Trang hiện tại",
+          "type": "text",
+          "defaultValue": "Cài đặt"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Breadcrumb.Page",
+          "type": "Component",
+          "description": "Mục cuối cùng biểu thị trang hiện tại."
+        }
+      ]
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nút bấm chuẩn của @vbotma/ui với 6 variant, 6 size (cao 44px mặc định chuẩn touch iOS) và hỗ trợ link href.",
+      "importPath": "@vbotma/ui/components/ui/button/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Button",
+        "buttonVariants"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/button/button.svelte",
+        "src/lib/components/ui/button/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nội dung nút",
+          "type": "text",
+          "defaultValue": "Xác nhận"
+        },
+        {
+          "key": "variant",
+          "label": "Biến thể (variant)",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "Secondary",
+              "value": "secondary"
+            },
+            {
+              "label": "Outline",
+              "value": "outline"
+            },
+            {
+              "label": "Ghost",
+              "value": "ghost"
+            },
+            {
+              "label": "Destructive",
+              "value": "destructive"
+            },
+            {
+              "label": "Link",
+              "value": "link"
+            }
+          ]
+        },
+        {
+          "key": "size",
+          "label": "Kích thước (size)",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default (h-11)",
+              "value": "default"
+            },
+            {
+              "label": "SM (h-9)",
+              "value": "sm"
+            },
+            {
+              "label": "LG (h-12)",
+              "value": "lg"
+            },
+            {
+              "label": "Icon",
+              "value": "icon"
+            },
+            {
+              "label": "Icon SM",
+              "value": "icon-sm"
+            },
+            {
+              "label": "Icon LG",
+              "value": "icon-lg"
+            }
+          ]
+        },
+        {
+          "key": "withIcon",
+          "label": "Kèm Icon",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "disabled",
+          "label": "Vô hiệu hoá (disabled)",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "primary-icon",
+          "label": "Gọi ngay (Primary + Icon)",
+          "props": {
+            "label": "Gọi ngay",
+            "variant": "default",
+            "size": "lg",
+            "withIcon": true,
+            "disabled": false
+          }
+        },
+        {
+          "id": "danger",
+          "label": "Huỷ chiến dịch",
+          "props": {
+            "label": "Xoá chiến dịch",
+            "variant": "destructive",
+            "size": "default",
+            "withIcon": false,
+            "disabled": false
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "variant",
+          "type": "ButtonVariant",
+          "defaultValue": "\"default\"",
+          "description": "Kiểu màu sắc của nút."
+        },
+        {
+          "name": "size",
+          "type": "ButtonSize",
+          "defaultValue": "\"default\"",
+          "description": "Kích thước nút (mặc định h-11 chuẩn chạm mobile)."
+        },
+        {
+          "name": "href",
+          "type": "string",
+          "description": "Nếu truyền href sẽ tự render thành thẻ <a>."
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Khoá tương tác nút."
+        }
+      ]
+    },
+    {
+      "id": "button-group",
+      "name": "ButtonGroup",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nhóm nhiều nút liền kề nhau theo chiều ngang hoặc dọc kèm vạch ngăn ButtonGroup.Separator.",
+      "importPath": "@vbotma/ui/components/ui/button-group/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Text",
+        "Separator",
+        "ButtonGroup",
+        "ButtonGroupText",
+        "ButtonGroupSeparator"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/button-group/button-group-separator.svelte",
+        "src/lib/components/ui/button-group/button-group-text.svelte",
+        "src/lib/components/ui/button-group/button-group.svelte",
+        "src/lib/components/ui/button-group/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "orientation",
+          "label": "Hướng (orientation)",
+          "type": "select",
+          "defaultValue": "horizontal",
+          "options": [
+            {
+              "label": "Ngang",
+              "value": "horizontal"
+            },
+            {
+              "label": "Dọc",
+              "value": "vertical"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "orientation",
+          "type": "\"horizontal\" | \"vertical\"",
+          "defaultValue": "\"horizontal\"",
+          "description": "Hướng sắp xếp các nút trong nhóm."
+        }
+      ]
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "category": "selection_datetime",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Lịch chọn ngày tháng dùng @internationalized/date với tuỳ chọn dropdown tháng/năm.",
+      "importPath": "@vbotma/ui/components/ui/calendar/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Day",
+        "Cell",
+        "Grid",
+        "Header",
+        "Months",
+        "GridRow",
+        "Heading",
+        "GridBody",
+        "GridHead",
+        "HeadCell",
+        "NextButton",
+        "PrevButton",
+        "Nav",
+        "Month",
+        "YearSelect",
+        "MonthSelect",
+        "Caption",
+        "Calendar"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/calendar/calendar-caption.svelte",
+        "src/lib/components/ui/calendar/calendar-cell.svelte",
+        "src/lib/components/ui/calendar/calendar-day.svelte",
+        "src/lib/components/ui/calendar/calendar-grid-body.svelte",
+        "src/lib/components/ui/calendar/calendar-grid-head.svelte",
+        "src/lib/components/ui/calendar/calendar-grid-row.svelte",
+        "src/lib/components/ui/calendar/calendar-grid.svelte",
+        "src/lib/components/ui/calendar/calendar-head-cell.svelte",
+        "src/lib/components/ui/calendar/calendar-header.svelte",
+        "src/lib/components/ui/calendar/calendar-heading.svelte",
+        "src/lib/components/ui/calendar/calendar-month-select.svelte",
+        "src/lib/components/ui/calendar/calendar-month.svelte",
+        "src/lib/components/ui/calendar/calendar-months.svelte",
+        "src/lib/components/ui/calendar/calendar-nav.svelte",
+        "src/lib/components/ui/calendar/calendar-next-button.svelte",
+        "src/lib/components/ui/calendar/calendar-prev-button.svelte",
+        "src/lib/components/ui/calendar/calendar-year-select.svelte",
+        "src/lib/components/ui/calendar/calendar.svelte",
+        "src/lib/components/ui/calendar/index.ts"
+      ],
+      "dependencies": [
+        "@internationalized/date",
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "captionLayout",
+          "label": "Kiểu tiêu đề (captionLayout)",
+          "type": "select",
+          "defaultValue": "dropdown",
+          "options": [
+            {
+              "label": "Dropdown tháng & năm",
+              "value": "dropdown"
+            },
+            {
+              "label": "Nhãn tĩnh (label)",
+              "value": "label"
+            }
+          ]
+        },
+        {
+          "key": "weekdayFormat",
+          "label": "Định dạng thứ",
+          "type": "select",
+          "defaultValue": "short",
+          "options": [
+            {
+              "label": "Short",
+              "value": "short"
+            },
+            {
+              "label": "Narrow",
+              "value": "narrow"
+            }
+          ]
+        },
+        {
+          "key": "disableDaysOutsideMonth",
+          "label": "Khoá ngày ngoài tháng",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "DateValue",
+          "bindable": true,
+          "description": "Ngày đang chọn (CalendarDate)."
+        },
+        {
+          "name": "captionLayout",
+          "type": "\"dropdown\" | \"dropdown-months\" | \"dropdown-years\" | \"label\"",
+          "defaultValue": "\"label\"",
+          "description": "Cách chọn nhanh tháng/năm."
+        }
+      ]
+    },
+    {
+      "id": "card",
+      "name": "Card",
+      "category": "data_display",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Thẻ nội dung chuẩn với Header, Title, Description, Content, Footer.",
+      "importPath": "@vbotma/ui/components/ui/card/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Description",
+        "Footer",
+        "Header",
+        "Title",
+        "Action",
+        "Item",
+        "Group",
+        "Card",
+        "CardContent",
+        "CardDescription",
+        "CardFooter",
+        "CardHeader",
+        "CardTitle",
+        "CardAction",
+        "CardItem",
+        "CardGroup"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/card/card-action.svelte",
+        "src/lib/components/ui/card/card-content.svelte",
+        "src/lib/components/ui/card/card-description.svelte",
+        "src/lib/components/ui/card/card-footer.svelte",
+        "src/lib/components/ui/card/card-group.svelte",
+        "src/lib/components/ui/card/card-header.svelte",
+        "src/lib/components/ui/card/card-item.svelte",
+        "src/lib/components/ui/card/card-title.svelte",
+        "src/lib/components/ui/card/card.svelte",
+        "src/lib/components/ui/card/index.ts"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề Card",
+          "type": "text",
+          "defaultValue": "Chiến dịch gọi tự động"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả",
+          "type": "textarea",
+          "defaultValue": "Đang chạy trên 3 đầu số hotline doanh nghiệp."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Card.Root / Header / Content / Footer",
+          "type": "Sub-components",
+          "description": "Các phần tử cấu thành thẻ."
+        }
+      ]
+    },
+    {
+      "id": "carousel",
+      "name": "Carousel",
+      "category": "data_display",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Băng chuyền vuốt ngang dựa trên Embla Carousel kèm nút điều hướng Trước/Sau.",
+      "importPath": "@vbotma/ui/components/ui/carousel/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Item",
+        "Previous",
+        "Next",
+        "Carousel",
+        "CarouselContent",
+        "CarouselItem",
+        "CarouselPrevious",
+        "CarouselNext"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/carousel/carousel-content.svelte",
+        "src/lib/components/ui/carousel/carousel-item.svelte",
+        "src/lib/components/ui/carousel/carousel-next.svelte",
+        "src/lib/components/ui/carousel/carousel-previous.svelte",
+        "src/lib/components/ui/carousel/carousel.svelte",
+        "src/lib/components/ui/carousel/context.ts",
+        "src/lib/components/ui/carousel/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "embla-carousel-svelte",
+        "svelte"
+      ],
+      "controls": [],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "opts",
+          "type": "EmblaOptionsType",
+          "description": "Tuỳ chọn Embla (loop, align, slidesToScroll...)."
+        }
+      ]
+    },
+    {
+      "id": "checkbox",
+      "name": "Checkbox",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Hộp chọn đúng/sai hỗ trợ bind:checked và indeterminate.",
+      "importPath": "@vbotma/ui/components/ui/checkbox/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Checkbox"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/checkbox/checkbox.svelte",
+        "src/lib/components/ui/checkbox/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nhãn bên cạnh",
+          "type": "text",
+          "defaultValue": "Đồng ý điều khoản sử dụng"
+        },
+        {
+          "key": "checked",
+          "label": "Đang chọn (checked)",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "checked",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái đã chọn."
+        },
+        {
+          "name": "indeterminate",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái chọn một phần."
+        }
+      ]
+    },
+    {
+      "id": "chip",
+      "name": "Chip",
+      "category": "actions_feedback",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Chip trạng thái custom của VBot hỗ trợ 24 màu ngữ nghĩa (CHIP_COLOR_MAP) hoặc mã hex tuỳ ý, tự tính độ tương phản chữ và dùng rgba() tương thích iOS Safari.",
+      "importPath": "@vbotma/ui/components/ui/chip/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Chip",
+        "chipVariants",
+        "CHIP_COLOR_MAP"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/chip/chip.svelte",
+        "src/lib/components/ui/chip/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nhãn Chip",
+          "type": "text",
+          "defaultValue": "Đã kết nối"
+        },
+        {
+          "key": "variant",
+          "label": "Biến thể (variant)",
+          "type": "select",
+          "defaultValue": "soft",
+          "options": [
+            {
+              "label": "Default (Solid)",
+              "value": "default"
+            },
+            {
+              "label": "Soft (Nền nhẹ)",
+              "value": "soft"
+            },
+            {
+              "label": "Outline",
+              "value": "outline"
+            },
+            {
+              "label": "Secondary",
+              "value": "secondary"
+            },
+            {
+              "label": "Destructive",
+              "value": "destructive"
+            }
+          ]
+        },
+        {
+          "key": "size",
+          "label": "Kích thước",
+          "type": "select",
+          "defaultValue": "md",
+          "options": [
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "MD",
+              "value": "md"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            }
+          ]
+        },
+        {
+          "key": "radius",
+          "label": "Bo góc (radius)",
+          "type": "select",
+          "defaultValue": "full",
+          "options": [
+            {
+              "label": "Full",
+              "value": "full"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            },
+            {
+              "label": "MD",
+              "value": "md"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "None",
+              "value": "none"
+            }
+          ]
+        },
+        {
+          "key": "color",
+          "label": "Màu sắc (color)",
+          "type": "color",
+          "defaultValue": "emerald",
+          "options": [
+            {
+              "label": "Primary",
+              "value": "primary"
+            },
+            {
+              "label": "Success",
+              "value": "success"
+            },
+            {
+              "label": "Info",
+              "value": "info"
+            },
+            {
+              "label": "Warning",
+              "value": "warning"
+            },
+            {
+              "label": "Error",
+              "value": "error"
+            },
+            {
+              "label": "Blue",
+              "value": "blue"
+            },
+            {
+              "label": "Emerald",
+              "value": "emerald"
+            },
+            {
+              "label": "Violet",
+              "value": "violet"
+            },
+            {
+              "label": "Orange",
+              "value": "orange"
+            },
+            {
+              "label": "Slate",
+              "value": "slate"
+            }
+          ]
+        }
+      ],
+      "presets": [
+        {
+          "id": "success-soft",
+          "label": "Thành công (Soft)",
+          "props": {
+            "label": "Hoàn tất",
+            "variant": "soft",
+            "color": "emerald",
+            "size": "md",
+            "radius": "full"
+          }
+        },
+        {
+          "id": "hex-brand",
+          "label": "Màu Hex tuỳ chỉnh",
+          "props": {
+            "label": "VIP Gold",
+            "variant": "default",
+            "color": "#f59e0b",
+            "size": "lg",
+            "radius": "md"
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "variant",
+          "type": "\"default\" | \"secondary\" | \"destructive\" | \"outline\" | \"soft\"",
+          "defaultValue": "\"default\"",
+          "description": "Kiểu hiển thị nền & viền."
+        },
+        {
+          "name": "color",
+          "type": "ChipColor | `#${string}`",
+          "defaultValue": "\"default\"",
+          "description": "Tên màu trong CHIP_COLOR_MAP hoặc mã hex."
+        },
+        {
+          "name": "size",
+          "type": "\"sm\" | \"md\" | \"lg\"",
+          "defaultValue": "\"md\"",
+          "description": "Kích thước chữ và padding."
+        },
+        {
+          "name": "radius",
+          "type": "\"none\" | \"sm\" | \"md\" | \"lg\" | \"full\"",
+          "defaultValue": "\"full\"",
+          "description": "Độ bo góc."
+        }
+      ]
+    },
+    {
+      "id": "collapsible",
+      "name": "Collapsible",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Khối đóng/mở một phần nội dung đơn lẻ.",
+      "importPath": "@vbotma/ui/components/ui/collapsible/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Trigger",
+        "Collapsible",
+        "CollapsibleContent",
+        "CollapsibleTrigger"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/collapsible/collapsible-content.svelte",
+        "src/lib/components/ui/collapsible/collapsible-trigger.svelte",
+        "src/lib/components/ui/collapsible/collapsible.svelte",
+        "src/lib/components/ui/collapsible/index.ts"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề khối",
+          "type": "text",
+          "defaultValue": "Chi tiết phân quyền"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái đang mở."
+        }
+      ]
+    },
+    {
+      "id": "date-picker",
+      "name": "DatePicker",
+      "category": "selection_datetime",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Bộ chọn ngày hoặc ngày + giờ (mode=\"datetime\" tự tách 2 nút Giờ & Ngày với Popover riêng và drum Time iOS).",
+      "importPath": "@vbotma/ui/components/ui/date-picker/index.js",
+      "importStyle": "named",
+      "exports": [
+        "DatePicker"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/date-picker/date-picker.svelte",
+        "src/lib/components/ui/date-picker/index.ts"
+      ],
+      "dependencies": [
+        "@internationalized/date",
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "mode",
+          "label": "Chế độ (mode)",
+          "type": "select",
+          "defaultValue": "date",
+          "options": [
+            {
+              "label": "Chỉ ngày (date)",
+              "value": "date"
+            },
+            {
+              "label": "Ngày + Giờ (datetime)",
+              "value": "datetime"
+            }
+          ]
+        },
+        {
+          "key": "placeholder",
+          "label": "Placeholder ngày",
+          "type": "text",
+          "defaultValue": "Chọn ngày"
+        },
+        {
+          "key": "hourCycle",
+          "label": "Định dạng giờ (datetime)",
+          "type": "select",
+          "defaultValue": 24,
+          "options": [
+            {
+              "label": "24 giờ",
+              "value": 24
+            },
+            {
+              "label": "12 giờ (AM/PM)",
+              "value": 12
+            }
+          ]
+        },
+        {
+          "key": "showSeconds",
+          "label": "Hiện giây (datetime)",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "buttonVariant",
+          "label": "Kiểu nút Trigger",
+          "type": "select",
+          "defaultValue": "outline",
+          "options": [
+            {
+              "label": "Outline",
+              "value": "outline"
+            },
+            {
+              "label": "Secondary",
+              "value": "secondary"
+            },
+            {
+              "label": "Ghost",
+              "value": "ghost"
+            }
+          ]
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "date-only",
+          "label": "Chọn Ngày",
+          "props": {
+            "mode": "date",
+            "placeholder": "Chọn ngày hẹn",
+            "showSeconds": false
+          }
+        },
+        {
+          "id": "datetime-full",
+          "label": "Ngày + Giờ (24h)",
+          "props": {
+            "mode": "datetime",
+            "hourCycle": 24,
+            "showSeconds": true
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "CalendarDate | CalendarDateTime",
+          "bindable": true,
+          "description": "Giá trị ngày/giờ (khởi tạo bằng new CalendarDate(...) hoặc parseDate)."
+        },
+        {
+          "name": "mode",
+          "type": "\"date\" | \"datetime\"",
+          "defaultValue": "\"date\"",
+          "description": "Chỉ chọn ngày hay chọn cả ngày + giờ."
+        },
+        {
+          "name": "timeProps",
+          "type": "{ hourCycle?: 12 | 24 }",
+          "description": "Tuỳ chỉnh đồng hồ 12h/24h khi mode=\"datetime\"."
+        },
+        {
+          "name": "showSeconds",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Hiện cột giây khi mode=\"datetime\"."
+        }
+      ]
+    },
+    {
+      "id": "dialog",
+      "name": "Dialog",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Hộp thoại modal nổi giữa màn hình để xác nhận hoặc chỉnh sửa nhanh.",
+      "importPath": "@vbotma/ui/components/ui/dialog/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Title",
+        "Portal",
+        "Footer",
+        "Header",
+        "Trigger",
+        "Overlay",
+        "Content",
+        "Description",
+        "Close",
+        "Dialog",
+        "DialogTitle",
+        "DialogPortal",
+        "DialogFooter",
+        "DialogHeader",
+        "DialogTrigger",
+        "DialogOverlay",
+        "DialogContent",
+        "DialogDescription",
+        "DialogClose"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/dialog/dialog-close.svelte",
+        "src/lib/components/ui/dialog/dialog-content.svelte",
+        "src/lib/components/ui/dialog/dialog-description.svelte",
+        "src/lib/components/ui/dialog/dialog-footer.svelte",
+        "src/lib/components/ui/dialog/dialog-header.svelte",
+        "src/lib/components/ui/dialog/dialog-overlay.svelte",
+        "src/lib/components/ui/dialog/dialog-portal.svelte",
+        "src/lib/components/ui/dialog/dialog-title.svelte",
+        "src/lib/components/ui/dialog/dialog-trigger.svelte",
+        "src/lib/components/ui/dialog/dialog.svelte",
+        "src/lib/components/ui/dialog/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút mở",
+          "type": "text",
+          "defaultValue": "Mở Dialog"
+        },
+        {
+          "key": "title",
+          "label": "Tiêu đề",
+          "type": "text",
+          "defaultValue": "Cập nhật cấu hình"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả",
+          "type": "textarea",
+          "defaultValue": "Xác nhận lưu thay đổi cho Mini App hiện tại."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Điều khiển đóng/mở bằng code."
+        }
+      ]
+    },
+    {
+      "id": "drawer",
+      "name": "Drawer",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Bottom sheet trượt từ dưới lên (dựa trên vaul-svelte), hỗ trợ vuốt xuống để đóng trên iOS/Android.",
+      "importPath": "@vbotma/ui/components/ui/drawer/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Header",
+        "Footer",
+        "Title",
+        "Description",
+        "Close",
+        "Trigger",
+        "Portal",
+        "Overlay"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/drawer/drawer-close.svelte",
+        "src/lib/components/ui/drawer/drawer-content.svelte",
+        "src/lib/components/ui/drawer/drawer-description.svelte",
+        "src/lib/components/ui/drawer/drawer-footer.svelte",
+        "src/lib/components/ui/drawer/drawer-header.svelte",
+        "src/lib/components/ui/drawer/drawer-title.svelte",
+        "src/lib/components/ui/drawer/drawer.svelte",
+        "src/lib/components/ui/drawer/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "vaul-svelte"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút mở",
+          "type": "text",
+          "defaultValue": "Mở Bottom Drawer"
+        },
+        {
+          "key": "title",
+          "label": "Tiêu đề Drawer",
+          "type": "text",
+          "defaultValue": "Bộ lọc cuộc gọi"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả",
+          "type": "textarea",
+          "defaultValue": "Vuốt xuống hoặc bấm nút bên dưới để đóng sheet."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái đóng/mở drawer."
+        }
+      ]
+    },
+    {
+      "id": "drawer-select",
+      "name": "DrawerSelect",
+      "category": "selection_datetime",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Bộ chọn tối ưu cho Mobile (mở Vaul Bottom Drawer thay cho dropdown nhỏ), hỗ trợ cả chọn đơn và chọn nhiều với nút Lưu xác nhận + chip hiển thị + clearable.",
+      "importPath": "@vbotma/ui/components/ui/drawer-select/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Trigger",
+        "Content",
+        "Item",
+        "Group",
+        "GroupHeading",
+        "Separator",
+        "DrawerSelect",
+        "DrawerSelectTrigger",
+        "DrawerSelectContent",
+        "DrawerSelectItem",
+        "DrawerSelectGroup",
+        "DrawerSelectGroupHeading",
+        "DrawerSelectSeparator"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/drawer-select/drawer-select-content.svelte",
+        "src/lib/components/ui/drawer-select/drawer-select-core.svelte.ts",
+        "src/lib/components/ui/drawer-select/drawer-select-group-heading.svelte",
+        "src/lib/components/ui/drawer-select/drawer-select-group.svelte",
+        "src/lib/components/ui/drawer-select/drawer-select-item.svelte",
+        "src/lib/components/ui/drawer-select/drawer-select-separator.svelte",
+        "src/lib/components/ui/drawer-select/drawer-select-trigger.svelte",
+        "src/lib/components/ui/drawer-select/drawer-select.svelte",
+        "src/lib/components/ui/drawer-select/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "svelte",
+        "vaul-svelte"
+      ],
+      "controls": [
+        {
+          "key": "type",
+          "label": "Chế độ chọn (type)",
+          "type": "select",
+          "defaultValue": "single",
+          "options": [
+            {
+              "label": "Chọn đơn (single)",
+              "value": "single"
+            },
+            {
+              "label": "Chọn nhiều (multiple)",
+              "value": "multiple"
+            }
+          ]
+        },
+        {
+          "key": "title",
+          "label": "Tiêu đề Drawer",
+          "type": "text",
+          "defaultValue": "Chọn phòng ban"
+        },
+        {
+          "key": "placeholder",
+          "label": "Placeholder",
+          "type": "text",
+          "defaultValue": "Chọn phòng ban..."
+        },
+        {
+          "key": "saveLabel",
+          "label": "Chữ nút Lưu",
+          "type": "text",
+          "defaultValue": "Lưu"
+        },
+        {
+          "key": "size",
+          "label": "Kích thước Trigger",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            }
+          ]
+        },
+        {
+          "key": "clearable",
+          "label": "Cho phép xoá (clearable)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "single",
+          "label": "Chọn đơn",
+          "props": {
+            "type": "single",
+            "title": "Chọn phòng ban",
+            "clearable": true
+          }
+        },
+        {
+          "id": "multi",
+          "label": "Chọn nhiều (Chips)",
+          "props": {
+            "type": "multiple",
+            "title": "Chọn nhiều phòng ban",
+            "saveLabel": "Xác nhận",
+            "clearable": true
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "type",
+          "type": "\"single\" | \"multiple\"",
+          "defaultValue": "\"single\"",
+          "description": "Quyết định kiểu value (string vs string[])."
+        },
+        {
+          "name": "value",
+          "type": "string | string[]",
+          "bindable": true,
+          "description": "Giá trị đã commit."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Tiêu đề trên DrawerSelect.Content."
+        },
+        {
+          "name": "clearable",
+          "type": "boolean",
+          "defaultValue": "true",
+          "description": "Hiển thị nút X xoá nhanh trên Trigger."
+        }
+      ]
+    },
+    {
+      "id": "dropdown-menu",
+      "name": "DropdownMenu",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Menu ngữ cảnh thả xuống gồm nhóm lệnh, checkbox item, radio item và phím tắt.",
+      "importPath": "@vbotma/ui/components/ui/dropdown-menu/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "CheckboxGroup",
+        "CheckboxItem",
+        "Content",
+        "Portal",
+        "DropdownMenu",
+        "DropdownMenuCheckboxGroup",
+        "DropdownMenuCheckboxItem",
+        "DropdownMenuContent",
+        "DropdownMenuPortal",
+        "DropdownMenuGroup",
+        "DropdownMenuItem",
+        "DropdownMenuLabel",
+        "DropdownMenuRadioGroup",
+        "DropdownMenuRadioItem",
+        "DropdownMenuSeparator",
+        "DropdownMenuShortcut",
+        "DropdownMenuSub",
+        "DropdownMenuSubContent",
+        "DropdownMenuSubTrigger",
+        "DropdownMenuTrigger",
+        "DropdownMenuGroupHeading",
+        "Group",
+        "GroupHeading",
+        "Item",
+        "Label",
+        "RadioGroup",
+        "RadioItem",
+        "Root",
+        "Separator",
+        "Shortcut",
+        "Sub",
+        "SubContent",
+        "SubTrigger",
+        "Trigger"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-checkbox-group.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-checkbox-item.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-content.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-group-heading.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-group.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-item.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-label.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-portal.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-radio-group.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-radio-item.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-separator.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-shortcut.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-sub-content.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-sub-trigger.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-sub.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu-trigger.svelte",
+        "src/lib/components/ui/dropdown-menu/dropdown-menu.svelte",
+        "src/lib/components/ui/dropdown-menu/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút mở",
+          "type": "text",
+          "defaultValue": "Thao tác"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "DropdownMenu.Item onclick",
+          "type": "() => void",
+          "description": "Xử lý khi chọn mục menu."
+        }
+      ]
+    },
+    {
+      "id": "empty",
+      "name": "Empty",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Bộ primitive composable (Empty.Root, Empty.Header, Empty.Media, Empty.Title...) để tự dựng khối trạng thái trống.",
+      "importPath": "@vbotma/ui/components/ui/empty/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Header",
+        "Media",
+        "Title",
+        "Description",
+        "Content",
+        "Empty",
+        "EmptyHeader",
+        "EmptyMedia",
+        "EmptyTitle",
+        "EmptyDescription",
+        "EmptyContent"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/empty/empty-content.svelte",
+        "src/lib/components/ui/empty/empty-description.svelte",
+        "src/lib/components/ui/empty/empty-header.svelte",
+        "src/lib/components/ui/empty/empty-media.svelte",
+        "src/lib/components/ui/empty/empty-title.svelte",
+        "src/lib/components/ui/empty/empty.svelte",
+        "src/lib/components/ui/empty/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề",
+          "type": "text",
+          "defaultValue": "Không có liên hệ"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả",
+          "type": "textarea",
+          "defaultValue": "Thêm mới liên hệ để bắt đầu chiến dịch gọi tự động."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Empty.Media variant",
+          "type": "\"default\" | \"icon\"",
+          "defaultValue": "\"default\"",
+          "description": "Kiểu khung chứa icon/hình ảnh."
+        }
+      ]
+    },
+    {
+      "id": "field",
+      "name": "Field",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Khung bố cục chuẩn cho một trường dữ liệu gồm Label, Input, Description và Error.",
+      "importPath": "@vbotma/ui/components/ui/field/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Field",
+        "Set",
+        "Legend",
+        "Group",
+        "Content",
+        "Label",
+        "Title",
+        "Description",
+        "Separator",
+        "Error",
+        "FieldSet",
+        "FieldLegend",
+        "FieldGroup",
+        "FieldContent",
+        "FieldLabel",
+        "FieldTitle",
+        "FieldDescription",
+        "FieldSeparator",
+        "FieldError"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/field/field-content.svelte",
+        "src/lib/components/ui/field/field-description.svelte",
+        "src/lib/components/ui/field/field-error.svelte",
+        "src/lib/components/ui/field/field-group.svelte",
+        "src/lib/components/ui/field/field-label.svelte",
+        "src/lib/components/ui/field/field-legend.svelte",
+        "src/lib/components/ui/field/field-separator.svelte",
+        "src/lib/components/ui/field/field-set.svelte",
+        "src/lib/components/ui/field/field-title.svelte",
+        "src/lib/components/ui/field/field.svelte",
+        "src/lib/components/ui/field/index.ts"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nhãn trường",
+          "type": "text",
+          "defaultValue": "Tên chiến dịch"
+        },
+        {
+          "key": "orientation",
+          "label": "Bố cục (orientation)",
+          "type": "select",
+          "defaultValue": "vertical",
+          "options": [
+            {
+              "label": "Dọc (vertical)",
+              "value": "vertical"
+            },
+            {
+              "label": "Ngang (horizontal)",
+              "value": "horizontal"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "orientation",
+          "type": "\"vertical\" | \"horizontal\" | \"responsive\"",
+          "defaultValue": "\"vertical\"",
+          "description": "Hướng sắp xếp Label và Content."
+        }
+      ]
+    },
+    {
+      "id": "form",
+      "name": "Form",
+      "category": "inputs_forms",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Hệ thống Form validation custom của @vbotma/ui (Form.Root, Form.Field, Form.Label, Form.Button) hỗ trợ rule tuần tự, debounce async validator và 3 chế độ validateMode.",
+      "importPath": "@vbotma/ui/components/ui/form/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Field",
+        "Label",
+        "Button"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/form/form-button.svelte",
+        "src/lib/components/ui/form/form-core.ts",
+        "src/lib/components/ui/form/form-field.svelte",
+        "src/lib/components/ui/form/form-label.svelte",
+        "src/lib/components/ui/form/form.svelte",
+        "src/lib/components/ui/form/index.ts"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "validateMode",
+          "label": "Chế độ kiểm tra (validateMode)",
+          "type": "select",
+          "defaultValue": "blur",
+          "options": [
+            {
+              "label": "Khi rời ô (blur)",
+              "value": "blur"
+            },
+            {
+              "label": "Khi gõ (input)",
+              "value": "input"
+            },
+            {
+              "label": "Khi bấm lưu (submit)",
+              "value": "submit"
+            }
+          ]
+        },
+        {
+          "key": "labelPosition",
+          "label": "Vị trí nhãn",
+          "type": "select",
+          "defaultValue": "top",
+          "options": [
+            {
+              "label": "Trên (top)",
+              "value": "top"
+            },
+            {
+              "label": "Trái (left)",
+              "value": "left"
+            },
+            {
+              "label": "Phải (right)",
+              "value": "right"
+            }
+          ]
+        },
+        {
+          "key": "disabled",
+          "label": "Khoá toàn bộ Form",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "instant",
+          "label": "Validate realtime (input)",
+          "props": {
+            "validateMode": "input",
+            "labelPosition": "top",
+            "disabled": false
+          }
+        },
+        {
+          "id": "horizontal",
+          "label": "Nhãn bên trái (left)",
+          "props": {
+            "validateMode": "blur",
+            "labelPosition": "left",
+            "disabled": false
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "values",
+          "type": "Record<string, any>",
+          "bindable": true,
+          "description": "Object lưu giá trị các trường form."
+        },
+        {
+          "name": "rules",
+          "type": "FormRules",
+          "description": "Danh sách rule (required, min, max, pattern, validator, debounce)."
+        },
+        {
+          "name": "validateMode",
+          "type": "\"blur\" | \"input\" | \"submit\"",
+          "defaultValue": "\"blur\"",
+          "description": "Thời điểm chạy validation."
+        },
+        {
+          "name": "onvalidsubmit",
+          "type": "(values) => void",
+          "description": "Gọi khi tất cả rule hợp lệ."
+        }
+      ]
+    },
+    {
+      "id": "input",
+      "name": "Input",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Ô nhập liệu chuẩn mobile (cao 44px), tự động tích hợp ngữ cảnh lỗi/id từ Form.Field nếu nằm trong Form.",
+      "importPath": "@vbotma/ui/components/ui/input/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Input"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/input/index.ts",
+        "src/lib/components/ui/input/input.svelte"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "placeholder",
+          "label": "Placeholder",
+          "type": "text",
+          "defaultValue": "Nhập số điện thoại..."
+        },
+        {
+          "key": "type",
+          "label": "Kiểu input (type)",
+          "type": "select",
+          "defaultValue": "text",
+          "options": [
+            {
+              "label": "text",
+              "value": "text"
+            },
+            {
+              "label": "tel",
+              "value": "tel"
+            },
+            {
+              "label": "email",
+              "value": "email"
+            },
+            {
+              "label": "password",
+              "value": "password"
+            },
+            {
+              "label": "number",
+              "value": "number"
+            }
+          ]
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "string",
+          "bindable": true,
+          "description": "Giá trị nhập liệu."
+        },
+        {
+          "name": "type",
+          "type": "HTMLInputTypeAttribute",
+          "defaultValue": "\"text\"",
+          "description": "Loại dữ liệu nhập."
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Khoá ô nhập."
+        }
+      ]
+    },
+    {
+      "id": "input-group",
+      "name": "InputGroup",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nhóm ô nhập kèm icon đầu/cuối hoặc nút bấm hành động tích hợp gọn bên trong viền input.",
+      "importPath": "@vbotma/ui/components/ui/input-group/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Addon",
+        "Button",
+        "Input",
+        "Text",
+        "Textarea",
+        "InputGroup",
+        "InputGroupAddon",
+        "InputGroupButton",
+        "InputGroupInput",
+        "InputGroupText",
+        "InputGroupTextarea"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/input-group/index.ts",
+        "src/lib/components/ui/input-group/input-group-addon.svelte",
+        "src/lib/components/ui/input-group/input-group-button.svelte",
+        "src/lib/components/ui/input-group/input-group-input.svelte",
+        "src/lib/components/ui/input-group/input-group-text.svelte",
+        "src/lib/components/ui/input-group/input-group-textarea.svelte",
+        "src/lib/components/ui/input-group/input-group.svelte"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "placeholder",
+          "label": "Placeholder",
+          "type": "text",
+          "defaultValue": "Tìm kiếm liên hệ..."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "InputGroup.Addon align",
+          "type": "\"inline-start\" | \"inline-end\" | \"block-start\" | \"block-end\"",
+          "description": "Vị trí gắn addon."
+        }
+      ]
+    },
+    {
+      "id": "input-otp",
+      "name": "InputOTP",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Ô nhập mã OTP 6 chữ số phân nhóm có dấu gạch nối và callback onComplete.",
+      "importPath": "@vbotma/ui/components/ui/input-otp/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Group",
+        "Slot",
+        "Separator",
+        "InputOTP",
+        "InputOTPGroup",
+        "InputOTPSlot",
+        "InputOTPSeparator"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/input-otp/index.ts",
+        "src/lib/components/ui/input-otp/input-otp-group.svelte",
+        "src/lib/components/ui/input-otp/input-otp-separator.svelte",
+        "src/lib/components/ui/input-otp/input-otp-slot.svelte",
+        "src/lib/components/ui/input-otp/input-otp.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "maxlength",
+          "type": "number",
+          "required": true,
+          "description": "Số lượng ô OTP."
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "bindable": true,
+          "description": "Chuỗi mã OTP hiện tại."
+        },
+        {
+          "name": "onComplete",
+          "type": "(code: string) => void",
+          "description": "Gọi khi nhập đủ tất cả các ô."
+        }
+      ]
+    },
+    {
+      "id": "item",
+      "name": "Item",
+      "category": "data_display",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Thành phần dòng danh sách linh hoạt gồm Media (icon/ảnh), Content (Title/Description) và Actions.",
+      "importPath": "@vbotma/ui/components/ui/item/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Group",
+        "Separator",
+        "Header",
+        "Footer",
+        "Content",
+        "Title",
+        "Description",
+        "Actions",
+        "Media",
+        "Item",
+        "ItemGroup",
+        "ItemSeparator",
+        "ItemHeader",
+        "ItemFooter",
+        "ItemContent",
+        "ItemTitle",
+        "ItemDescription",
+        "ItemActions",
+        "ItemMedia"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/item/index.ts",
+        "src/lib/components/ui/item/item-actions.svelte",
+        "src/lib/components/ui/item/item-content.svelte",
+        "src/lib/components/ui/item/item-description.svelte",
+        "src/lib/components/ui/item/item-footer.svelte",
+        "src/lib/components/ui/item/item-group.svelte",
+        "src/lib/components/ui/item/item-header.svelte",
+        "src/lib/components/ui/item/item-media.svelte",
+        "src/lib/components/ui/item/item-separator.svelte",
+        "src/lib/components/ui/item/item-title.svelte",
+        "src/lib/components/ui/item/item.svelte"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề dòng",
+          "type": "text",
+          "defaultValue": "Hotline 1900 1234"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả dòng",
+          "type": "text",
+          "defaultValue": "Đang trực tuyến • 4 nhánh"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Item.Media variant",
+          "type": "\"default\" | \"icon\" | \"image\"",
+          "description": "Định dạng phần hiển thị bên trái."
+        }
+      ]
+    },
+    {
+      "id": "kbd",
+      "name": "Kbd",
+      "category": "data_display",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Hiển thị phím tắt bàn phím gọn gàng.",
+      "importPath": "@vbotma/ui/components/ui/kbd/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Group",
+        "Kbd",
+        "KbdGroup"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/kbd/index.ts",
+        "src/lib/components/ui/kbd/kbd-group.svelte",
+        "src/lib/components/ui/kbd/kbd.svelte"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Kbd.Group",
+          "type": "Component",
+          "description": "Nhóm nhiều phím tắt tổ hợp."
+        }
+      ]
+    },
+    {
+      "id": "label",
+      "name": "Label",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nhãn văn bản gắn kết với điều khiển nhập liệu qua thuộc tính for.",
+      "importPath": "@vbotma/ui/components/ui/label/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Label"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/label/index.ts",
+        "src/lib/components/ui/label/label.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "text",
+          "label": "Nội dung nhãn",
+          "type": "text",
+          "defaultValue": "Ghi âm cuộc gọi tự động"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "for",
+          "type": "string",
+          "description": "ID phần tử form liên kết."
+        }
+      ]
+    },
+    {
+      "id": "list-group",
+      "name": "ListGroup",
+      "category": "data_display",
+      "origin": "vbot_custom",
+      "stageLayout": "padded_list",
+      "description": "Danh sách nhóm chuẩn iOS Settings (xây trên Card + Item): tự động hiển thị icon màu, giá trị bên phải và mũi tên chevron khi có href hoặc onclick.",
+      "importPath": "@vbotma/ui/components/ui/list-group/index.js",
+      "importStyle": "named",
+      "exports": [
+        "ListGroup"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/list-group/ListGroup.svelte",
+        "src/lib/components/ui/list-group/index.ts"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề nhóm",
+          "type": "text",
+          "defaultValue": "Cấu hình chung"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "items",
+          "type": "ListGroupItem[]",
+          "required": true,
+          "description": "Mảng { icon, iconBg, label, value, href, onclick }."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Tiêu đề nhóm hiển thị phía trên Card."
+        }
+      ]
+    },
+    {
+      "id": "native-select",
+      "name": "NativeSelect",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Thẻ <select> thuần của hệ điều hành được style đồng bộ với Input (h-11, iOS picker native trên điện thoại).",
+      "importPath": "@vbotma/ui/components/ui/native-select/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Option",
+        "OptGroup",
+        "NativeSelect",
+        "NativeSelectOption",
+        "NativeSelectOptGroup"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/native-select/index.ts",
+        "src/lib/components/ui/native-select/native-select-opt-group.svelte",
+        "src/lib/components/ui/native-select/native-select-option.svelte",
+        "src/lib/components/ui/native-select/native-select.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "string",
+          "bindable": true,
+          "description": "Giá trị option đang chọn."
+        }
+      ]
+    },
+    {
+      "id": "pagination",
+      "name": "Pagination",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Điều hướng phân trang với nút Trước/Sau và dấu ba chấm rút gọn.",
+      "importPath": "@vbotma/ui/components/ui/pagination/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Item",
+        "Link",
+        "PrevButton",
+        "NextButton",
+        "Ellipsis",
+        "Previous",
+        "Next",
+        "Pagination",
+        "PaginationContent",
+        "PaginationItem",
+        "PaginationLink",
+        "PaginationPrevButton",
+        "PaginationNextButton",
+        "PaginationEllipsis",
+        "PaginationPrevious",
+        "PaginationNext"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/pagination/index.ts",
+        "src/lib/components/ui/pagination/pagination-content.svelte",
+        "src/lib/components/ui/pagination/pagination-ellipsis.svelte",
+        "src/lib/components/ui/pagination/pagination-item.svelte",
+        "src/lib/components/ui/pagination/pagination-link.svelte",
+        "src/lib/components/ui/pagination/pagination-next-button.svelte",
+        "src/lib/components/ui/pagination/pagination-next.svelte",
+        "src/lib/components/ui/pagination/pagination-prev-button.svelte",
+        "src/lib/components/ui/pagination/pagination-previous.svelte",
+        "src/lib/components/ui/pagination/pagination.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "count",
+          "label": "Tổng số bản ghi (count)",
+          "type": "number",
+          "defaultValue": 50,
+          "min": 10,
+          "max": 200,
+          "step": 10
+        },
+        {
+          "key": "perPage",
+          "label": "Số dòng/trang (perPage)",
+          "type": "number",
+          "defaultValue": 10,
+          "min": 5,
+          "max": 50,
+          "step": 5
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "count",
+          "type": "number",
+          "defaultValue": "0",
+          "description": "Tổng số phần tử."
+        },
+        {
+          "name": "perPage",
+          "type": "number",
+          "defaultValue": "10",
+          "description": "Số phần tử mỗi trang."
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "defaultValue": "1",
+          "bindable": true,
+          "description": "Trang hiện tại."
+        }
+      ]
+    },
+    {
+      "id": "popover",
+      "name": "Popover",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Khung nổi neo trực tiếp cạnh nút bấm để hiển thị thông tin hoặc bộ lọc nhỏ.",
+      "importPath": "@vbotma/ui/components/ui/popover/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "Trigger",
+        "Close",
+        "Portal",
+        "Popover",
+        "PopoverContent",
+        "PopoverTrigger",
+        "PopoverClose",
+        "PopoverPortal"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/popover/index.ts",
+        "src/lib/components/ui/popover/popover-close.svelte",
+        "src/lib/components/ui/popover/popover-content.svelte",
+        "src/lib/components/ui/popover/popover-portal.svelte",
+        "src/lib/components/ui/popover/popover-trigger.svelte",
+        "src/lib/components/ui/popover/popover.svelte"
+      ],
+      "dependencies": [
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút mở",
+          "type": "text",
+          "defaultValue": "Xem ghi chú"
+        },
+        {
+          "key": "title",
+          "label": "Tiêu đề",
+          "type": "text",
+          "defaultValue": "Thông tin nhanh"
+        },
+        {
+          "key": "content",
+          "label": "Nội dung",
+          "type": "textarea",
+          "defaultValue": "Popover neo trực tiếp vào nút kích hoạt thông qua bits-ui."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái đóng/mở Popover."
+        }
+      ]
+    },
+    {
+      "id": "progress",
+      "name": "Progress",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Thanh tiến trình hiển thị phần trăm hoàn thành công việc.",
+      "importPath": "@vbotma/ui/components/ui/progress/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Progress"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/progress/index.ts",
+        "src/lib/components/ui/progress/progress.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "value",
+          "label": "Giá trị (%)",
+          "type": "number",
+          "defaultValue": 64,
+          "min": 0,
+          "max": 100,
+          "step": 2
+        },
+        {
+          "key": "max",
+          "label": "Giá trị tối đa (max)",
+          "type": "number",
+          "defaultValue": 100,
+          "min": 10,
+          "max": 200,
+          "step": 10
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "number",
+          "defaultValue": "0",
+          "description": "Giá trị tiến độ hiện tại."
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "defaultValue": "100",
+          "description": "Giá trị tối đa."
+        }
+      ]
+    },
+    {
+      "id": "radio-group",
+      "name": "RadioGroup",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nhóm chọn một lựa chọn duy nhất trong danh sách cố định.",
+      "importPath": "@vbotma/ui/components/ui/radio-group/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Item",
+        "RadioGroup",
+        "RadioGroupItem"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/radio-group/index.ts",
+        "src/lib/components/ui/radio-group/radio-group-item.svelte",
+        "src/lib/components/ui/radio-group/radio-group.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "string",
+          "bindable": true,
+          "description": "Giá trị mục đang chọn."
+        },
+        {
+          "name": "onValueChange",
+          "type": "(value: string) => void",
+          "description": "Callback khi đổi lựa chọn."
+        }
+      ]
+    },
+    {
+      "id": "range-calendar",
+      "name": "RangeCalendar",
+      "category": "selection_datetime",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Lịch chọn khoảng thời gian Từ ngày – Đến ngày cho bộ lọc báo cáo hoặc lịch sử cuộc gọi.",
+      "importPath": "@vbotma/ui/components/ui/range-calendar/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Day",
+        "Cell",
+        "Grid",
+        "Header",
+        "Months",
+        "GridRow",
+        "Heading",
+        "GridBody",
+        "GridHead",
+        "HeadCell",
+        "NextButton",
+        "PrevButton",
+        "MonthSelect",
+        "YearSelect",
+        "Caption",
+        "Nav",
+        "Month",
+        "RangeCalendar"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/range-calendar/index.ts",
+        "src/lib/components/ui/range-calendar/range-calendar-caption.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-cell.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-day.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-grid-body.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-grid-head.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-grid-row.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-grid.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-head-cell.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-header.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-heading.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-month-select.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-month.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-months.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-nav.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-next-button.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-prev-button.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar-year-select.svelte",
+        "src/lib/components/ui/range-calendar/range-calendar.svelte"
+      ],
+      "dependencies": [
+        "@internationalized/date",
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "captionLayout",
+          "label": "Kiểu tiêu đề",
+          "type": "select",
+          "defaultValue": "label",
+          "options": [
+            {
+              "label": "Label",
+              "value": "label"
+            },
+            {
+              "label": "Dropdown",
+              "value": "dropdown"
+            }
+          ]
+        },
+        {
+          "key": "disableDaysOutsideMonth",
+          "label": "Khoá ngày ngoài tháng",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "DateRange",
+          "bindable": true,
+          "description": "Object { start, end } kiểu DateValue."
+        }
+      ]
+    },
+    {
+      "id": "scroll-area",
+      "name": "ScrollArea",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Vùng cuộn custom scrollbar đồng nhất trên mọi trình duyệt.",
+      "importPath": "@vbotma/ui/components/ui/scroll-area/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Scrollbar",
+        "ScrollArea",
+        "ScrollAreaScrollbar"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/scroll-area/index.ts",
+        "src/lib/components/ui/scroll-area/scroll-area-scrollbar.svelte",
+        "src/lib/components/ui/scroll-area/scroll-area.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "orientation",
+          "type": "\"vertical\" | \"horizontal\" | \"both\"",
+          "defaultValue": "\"vertical\"",
+          "description": "Hướng thanh cuộn."
+        }
+      ]
+    },
+    {
+      "id": "select",
+      "name": "Select",
+      "category": "selection_datetime",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Dropdown chọn giá trị chuẩn bits-ui đã bổ sung tuỳ chọn clearable (nút xoá nhanh không bị nổi bọt click).",
+      "importPath": "@vbotma/ui/components/ui/select/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Group",
+        "Label",
+        "Item",
+        "Content",
+        "Trigger",
+        "Separator",
+        "ScrollDownButton",
+        "ScrollUpButton",
+        "GroupHeading",
+        "Portal",
+        "Select",
+        "SelectGroup",
+        "SelectLabel",
+        "SelectItem",
+        "SelectContent",
+        "SelectTrigger",
+        "SelectSeparator",
+        "SelectScrollDownButton",
+        "SelectScrollUpButton",
+        "SelectGroupHeading",
+        "SelectPortal"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/select/index.ts",
+        "src/lib/components/ui/select/select-content.svelte",
+        "src/lib/components/ui/select/select-group-heading.svelte",
+        "src/lib/components/ui/select/select-group.svelte",
+        "src/lib/components/ui/select/select-item.svelte",
+        "src/lib/components/ui/select/select-label.svelte",
+        "src/lib/components/ui/select/select-portal.svelte",
+        "src/lib/components/ui/select/select-scroll-down-button.svelte",
+        "src/lib/components/ui/select/select-scroll-up-button.svelte",
+        "src/lib/components/ui/select/select-separator.svelte",
+        "src/lib/components/ui/select/select-trigger.svelte",
+        "src/lib/components/ui/select/select.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "placeholder",
+          "label": "Placeholder",
+          "type": "text",
+          "defaultValue": "Chọn phòng ban..."
+        },
+        {
+          "key": "size",
+          "label": "Kích thước",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            }
+          ]
+        },
+        {
+          "key": "clearable",
+          "label": "Cho phép xoá nhanh (clearable)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "type",
+          "type": "\"single\" | \"multiple\"",
+          "required": true,
+          "description": "Chọn đơn hoặc chọn nhiều."
+        },
+        {
+          "name": "value",
+          "type": "string | string[]",
+          "bindable": true,
+          "description": "Giá trị đang chọn."
+        },
+        {
+          "name": "clearable",
+          "type": "boolean",
+          "defaultValue": "true",
+          "description": "Hiện nút xoá nhanh ở Trigger."
+        }
+      ]
+    },
+    {
+      "id": "separator",
+      "name": "Separator",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Đường kẻ phân tách nội dung theo chiều ngang hoặc dọc.",
+      "importPath": "@vbotma/ui/components/ui/separator/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Separator"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/separator/index.ts",
+        "src/lib/components/ui/separator/separator.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "orientation",
+          "label": "Hướng",
+          "type": "select",
+          "defaultValue": "horizontal",
+          "options": [
+            {
+              "label": "Ngang",
+              "value": "horizontal"
+            },
+            {
+              "label": "Dọc",
+              "value": "vertical"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "orientation",
+          "type": "\"horizontal\" | \"vertical\"",
+          "defaultValue": "\"horizontal\"",
+          "description": "Hướng đường phân cách."
+        }
+      ]
+    },
+    {
+      "id": "settings-list",
+      "name": "SettingsList",
+      "category": "data_display",
+      "origin": "vbot_custom",
+      "stageLayout": "padded_list",
+      "description": "Danh sách cài đặt chuẩn iOS hỗ trợ icon, mô tả phụ và trailing Snippet (Switch, Badge, nút bấm tương tác).",
+      "importPath": "@vbotma/ui/components/ui/settings-list/index.js",
+      "importStyle": "named",
+      "exports": [
+        "SettingsList"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/settings-list/SettingsList.svelte",
+        "src/lib/components/ui/settings-list/index.ts"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "title",
+          "label": "Tiêu đề danh sách",
+          "type": "text",
+          "defaultValue": "Tuỳ chọn Mini App"
+        },
+        {
+          "key": "showDescription",
+          "label": "Hiện mô tả phụ",
+          "type": "boolean",
+          "defaultValue": true
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "items",
+          "type": "SettingsListItem[]",
+          "required": true,
+          "description": "Mảng { icon, label, description, trailing }."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Tiêu đề nhóm cài đặt."
+        }
+      ],
+      "notes": [
+        "Lưu ý ở @vbotma/ui@1.8.3: SettingsList.svelte cố định chiều cao mỗi dòng là h-12 (48px), nên description dài quá 1 dòng sẽ bị tràn/đè lên dòng kế tiếp trên màn hình điện thoại.",
+        "Nên giữ description ngắn gọn trong 1 dòng, hoặc truyền class=\"[&_[data-slot=item]]:h-auto [&_[data-slot=item]]:min-h-12 [&_[data-slot=item]]:py-2\" nếu cần mô tả nhiều dòng."
+      ]
+    },
+    {
+      "id": "sheet",
+      "name": "Sheet",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Bảng trượt từ 1 trong 4 cạnh màn hình (top, right, bottom, left).",
+      "importPath": "@vbotma/ui/components/ui/sheet/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Close",
+        "Trigger",
+        "Portal",
+        "Overlay",
+        "Content",
+        "Header",
+        "Footer",
+        "Title",
+        "Description",
+        "Sheet",
+        "SheetClose",
+        "SheetTrigger",
+        "SheetPortal",
+        "SheetOverlay",
+        "SheetContent",
+        "SheetHeader",
+        "SheetFooter",
+        "SheetTitle",
+        "SheetDescription"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/sheet/index.ts",
+        "src/lib/components/ui/sheet/sheet-close.svelte",
+        "src/lib/components/ui/sheet/sheet-content.svelte",
+        "src/lib/components/ui/sheet/sheet-description.svelte",
+        "src/lib/components/ui/sheet/sheet-footer.svelte",
+        "src/lib/components/ui/sheet/sheet-header.svelte",
+        "src/lib/components/ui/sheet/sheet-overlay.svelte",
+        "src/lib/components/ui/sheet/sheet-portal.svelte",
+        "src/lib/components/ui/sheet/sheet-title.svelte",
+        "src/lib/components/ui/sheet/sheet-trigger.svelte",
+        "src/lib/components/ui/sheet/sheet.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "bits-ui",
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút mở",
+          "type": "text",
+          "defaultValue": "Mở Sheet"
+        },
+        {
+          "key": "side",
+          "label": "Cạnh trượt (side)",
+          "type": "select",
+          "defaultValue": "right",
+          "options": [
+            {
+              "label": "Phải (right)",
+              "value": "right"
+            },
+            {
+              "label": "Dưới (bottom)",
+              "value": "bottom"
+            },
+            {
+              "label": "Trái (left)",
+              "value": "left"
+            },
+            {
+              "label": "Trên (top)",
+              "value": "top"
+            }
+          ]
+        },
+        {
+          "key": "title",
+          "label": "Tiêu đề",
+          "type": "text",
+          "defaultValue": "Chi tiết liên hệ"
+        },
+        {
+          "key": "description",
+          "label": "Mô tả",
+          "type": "textarea",
+          "defaultValue": "Bảng trượt từ cạnh màn hình (side có thể tuỳ chỉnh)."
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Sheet.Content side",
+          "type": "\"top\" | \"right\" | \"bottom\" | \"left\"",
+          "defaultValue": "\"right\"",
+          "description": "Hướng trượt của Sheet."
+        }
+      ]
+    },
+    {
+      "id": "skeleton",
+      "name": "Skeleton",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Khung xương nhấp nháy giữ chỗ trong lúc dữ liệu chưa tải xong.",
+      "importPath": "@vbotma/ui/components/ui/skeleton/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Skeleton"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/skeleton/index.ts",
+        "src/lib/components/ui/skeleton/skeleton.svelte"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Kích thước và bo góc cho từng vùng placeholder."
+        }
+      ]
+    },
+    {
+      "id": "slider",
+      "name": "Slider",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Thanh kéo chọn giá trị số liên tục hoặc theo bước (step).",
+      "importPath": "@vbotma/ui/components/ui/slider/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Slider"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/slider/index.ts",
+        "src/lib/components/ui/slider/slider.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "step",
+          "label": "Bước nhảy (step)",
+          "type": "number",
+          "defaultValue": 5,
+          "min": 1,
+          "max": 25,
+          "step": 1
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "type",
+          "type": "\"single\" | \"multiple\"",
+          "required": true,
+          "description": "1 nút kéo hoặc khoảng 2 đầu."
+        },
+        {
+          "name": "value",
+          "type": "number | number[]",
+          "bindable": true,
+          "description": "Giá trị hiện tại."
+        },
+        {
+          "name": "min / max / step",
+          "type": "number",
+          "description": "Giới hạn và bước nhảy."
+        }
+      ]
+    },
+    {
+      "id": "sonner",
+      "name": "Sonner (Toaster & toast)",
+      "category": "actions_feedback",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Toast thông báo dạng viên thuốc iOS nổi ở đỉnh màn hình, tự động theo dõi Dark/Light mode qua mode-watcher và animation trượt lên khi đóng.",
+      "importPath": "@vbotma/ui/components/ui/sonner/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Toaster",
+        "toast"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/sonner/index.ts",
+        "src/lib/components/ui/sonner/sonner.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "mode-watcher",
+        "svelte-sonner"
+      ],
+      "controls": [
+        {
+          "key": "message",
+          "label": "Nội dung Toast",
+          "type": "text",
+          "defaultValue": "Đã lưu cấu hình Mini App"
+        },
+        {
+          "key": "errorMessage",
+          "label": "Nội dung Toast lỗi",
+          "type": "text",
+          "defaultValue": "Không thể kết nối máy chủ"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Toaster",
+          "type": "Component",
+          "description": "Đặt 1 lần ở +layout.svelte của Mini App."
+        },
+        {
+          "name": "toast.success / error / info / warning",
+          "type": "Function",
+          "description": "Gọi ở bất kỳ đâu để bật toast."
+        }
+      ]
+    },
+    {
+      "id": "spinner",
+      "name": "Spinner",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Biểu tượng xoay tròn báo hiệu thao tác đang xử lý.",
+      "importPath": "@vbotma/ui/components/ui/spinner/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Spinner"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/spinner/index.ts",
+        "src/lib/components/ui/spinner/spinner.svelte"
+      ],
+      "dependencies": [
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Chú thích bên cạnh",
+          "type": "text",
+          "defaultValue": "Đang xử lý..."
+        },
+        {
+          "key": "size",
+          "label": "Kích thước",
+          "type": "select",
+          "defaultValue": "md",
+          "options": [
+            {
+              "label": "Nhỏ (size-4)",
+              "value": "sm"
+            },
+            {
+              "label": "Vừa (size-6)",
+              "value": "md"
+            },
+            {
+              "label": "Lớn (size-8)",
+              "value": "lg"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Tailwind class tuỳ chỉnh kích thước và màu."
+        }
+      ]
+    },
+    {
+      "id": "stat-grid",
+      "name": "StatGrid",
+      "category": "data_display",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Lưới hiển thị chỉ số thống kê (KPI) đa cột với 3 kiểu viền (bordered, ghost, separated), 3 kích thước và hỗ trợ mũi tên xu hướng tăng/giảm.",
+      "importPath": "@vbotma/ui/components/ui/stat-grid/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Item",
+        "StatGrid",
+        "StatItem"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/stat-grid/index.ts",
+        "src/lib/components/ui/stat-grid/stat-grid.svelte",
+        "src/lib/components/ui/stat-grid/stat-item.svelte"
+      ],
+      "dependencies": [
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "columns",
+          "label": "Số cột (columns)",
+          "type": "number",
+          "defaultValue": 3,
+          "min": 1,
+          "max": 4,
+          "step": 1
+        },
+        {
+          "key": "rows",
+          "label": "Số hàng (demo)",
+          "type": "number",
+          "defaultValue": 1,
+          "min": 1,
+          "max": 3,
+          "step": 1
+        },
+        {
+          "key": "rowLayout",
+          "label": "Cột từng hàng (khác số cột)",
+          "type": "text",
+          "defaultValue": "",
+          "description": "Nhập số cột mỗi hàng cách nhau bằng dấu phẩy (1–4 cột/hàng, tối đa 4 hàng) để ghép bảng khác số cột giữa các hàng như Mini App.",
+          "placeholder": "VD: 4,3 hoặc 2,3,2 (để trống = đều)"
+        },
+        {
+          "key": "variant",
+          "label": "Biến thể (variant)",
+          "type": "select",
+          "defaultValue": "bordered",
+          "options": [
+            {
+              "label": "Bordered",
+              "value": "bordered"
+            },
+            {
+              "label": "Ghost",
+              "value": "ghost"
+            },
+            {
+              "label": "Separated",
+              "value": "separated"
+            }
+          ]
+        },
+        {
+          "key": "size",
+          "label": "Kích thước (size)",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            }
+          ]
+        },
+        {
+          "key": "showTrend",
+          "label": "Hiện xu hướng (trend)",
+          "type": "boolean",
+          "defaultValue": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "four-cols",
+          "label": "4 cột × 1 hàng",
+          "props": {
+            "columns": 4,
+            "rows": 1,
+            "rowLayout": "",
+            "variant": "bordered",
+            "size": "sm",
+            "showTrend": true
+          }
+        },
+        {
+          "id": "mixed-4-3",
+          "label": "Hàng 4 + Hàng 3 (Mini App)",
+          "props": {
+            "columns": 4,
+            "rows": 2,
+            "rowLayout": "4,3",
+            "variant": "bordered",
+            "size": "sm",
+            "showTrend": false
+          }
+        },
+        {
+          "id": "grid-3x2",
+          "label": "Lưới 3×2 (Tổng quan)",
+          "props": {
+            "columns": 3,
+            "rows": 2,
+            "rowLayout": "",
+            "variant": "bordered",
+            "size": "sm",
+            "showTrend": false
+          }
+        },
+        {
+          "id": "grid-2x2",
+          "label": "Lưới 2×2 (Có trend)",
+          "props": {
+            "columns": 2,
+            "rows": 2,
+            "rowLayout": "",
+            "variant": "bordered",
+            "size": "default",
+            "showTrend": true
+          }
+        }
+      ],
+      "propsTable": [
+        {
+          "name": "columns",
+          "type": "number",
+          "defaultValue": "3",
+          "description": "Số cột lưới CSS grid."
+        },
+        {
+          "name": "variant",
+          "type": "\"bordered\" | \"ghost\" | \"separated\"",
+          "defaultValue": "\"bordered\"",
+          "description": "Kiểu khung viền lưới."
+        },
+        {
+          "name": "StatGrid.Item trend",
+          "type": "\"up\" | \"down\" | \"neutral\"",
+          "description": "Hiển thị xu hướng kèm màu xanh/đỏ."
+        }
+      ],
+      "notes": [
+        "Mỗi <StatGrid.Root> trong @vbotma/ui dùng cho 1 hàng KPI (chỉ có columns + divide-x, không có prop rows).",
+        "Để tạo bảng nhiều hàng có gạch ngang — kể cả khác số cột mỗi hàng (VD: hàng 1 gồm 4 cột, hàng 2 gồm 3 cột) — hãy bọc ngoài bằng <div class=\"overflow-hidden rounded-xl border divide-y divide-border bg-card\"> và đặt từng hàng là 1 <StatGrid.Root columns={...} variant=\"ghost\">. Xem ngay preset \"Hàng 4 + Hàng 3 (Mini App)\" hoặc nhập \"4,3\" vào ô Cột từng hàng rồi mở tab Code (Live).",
+        "Nếu label dài dễ xuống 2 dòng (như \"Cuộc gọi với khách hàng\"), có thể truyền thêm class=\"px-2 text-center\" vào <StatGrid.Item>."
+      ]
+    },
+    {
+      "id": "switch",
+      "name": "Switch",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Công tắc gạt bật/tắt cài đặt mượt mà theo phong cách iOS.",
+      "importPath": "@vbotma/ui/components/ui/switch/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Switch"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/switch/index.ts",
+        "src/lib/components/ui/switch/switch.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nhãn công tắc",
+          "type": "text",
+          "defaultValue": "Nhận thông báo đẩy"
+        },
+        {
+          "key": "switchChecked",
+          "label": "Đang bật (checked)",
+          "type": "boolean",
+          "defaultValue": true
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "checked",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái bật/tắt."
+        },
+        {
+          "name": "onCheckedChange",
+          "type": "(checked: boolean) => void",
+          "description": "Sự kiện khi gạt công tắc."
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "name": "Table",
+      "category": "data_display",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Bảng dữ liệu chuẩn responsive có Header, Body, Row, Cell, Caption và Footer.",
+      "importPath": "@vbotma/ui/components/ui/table/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Body",
+        "Caption",
+        "Cell",
+        "Footer",
+        "Head",
+        "Header",
+        "Row",
+        "Table",
+        "TableBody",
+        "TableCaption",
+        "TableCell",
+        "TableFooter",
+        "TableHead",
+        "TableHeader",
+        "TableRow"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/table/index.ts",
+        "src/lib/components/ui/table/table-body.svelte",
+        "src/lib/components/ui/table/table-caption.svelte",
+        "src/lib/components/ui/table/table-cell.svelte",
+        "src/lib/components/ui/table/table-footer.svelte",
+        "src/lib/components/ui/table/table-head.svelte",
+        "src/lib/components/ui/table/table-header.svelte",
+        "src/lib/components/ui/table/table-row.svelte",
+        "src/lib/components/ui/table/table.svelte"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Table.Header / Body / Row / Head / Cell",
+          "type": "Sub-components",
+          "description": "Thành phần cấu trúc bảng HTML."
+        }
+      ]
+    },
+    {
+      "id": "tabs",
+      "name": "Tabs",
+      "category": "navigation",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Chuyển đổi giữa nhiều vùng nội dung cùng cấp thông qua thanh tab.",
+      "importPath": "@vbotma/ui/components/ui/tabs/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Content",
+        "List",
+        "Trigger",
+        "Tabs",
+        "TabsContent",
+        "TabsList",
+        "TabsTrigger"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/tabs/index.ts",
+        "src/lib/components/ui/tabs/tabs-content.svelte",
+        "src/lib/components/ui/tabs/tabs-list.svelte",
+        "src/lib/components/ui/tabs/tabs-trigger.svelte",
+        "src/lib/components/ui/tabs/tabs.svelte"
+      ],
+      "dependencies": [
+        "bits-ui"
+      ],
+      "controls": [],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "string",
+          "bindable": true,
+          "description": "Giá trị tab đang kích hoạt."
+        }
+      ]
+    },
+    {
+      "id": "textarea",
+      "name": "Textarea",
+      "category": "inputs_forms",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Ô nhập văn bản nhiều dòng tự động nhận ngữ cảnh validation của Form.Field.",
+      "importPath": "@vbotma/ui/components/ui/textarea/index.js",
+      "importStyle": "named",
+      "exports": [
+        "Root",
+        "Textarea"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/textarea/index.ts",
+        "src/lib/components/ui/textarea/textarea.svelte"
+      ],
+      "dependencies": [
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "placeholder",
+          "label": "Placeholder",
+          "type": "text",
+          "defaultValue": "Nhập ghi chú cuộc gọi..."
+        },
+        {
+          "key": "rows",
+          "label": "Số dòng (rows)",
+          "type": "number",
+          "defaultValue": 4,
+          "min": 2,
+          "max": 8,
+          "step": 1
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "string",
+          "bindable": true,
+          "description": "Nội dung văn bản."
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "description": "Chiều cao theo số dòng."
+        }
+      ]
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "category": "selection_datetime",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Bộ chọn giờ dạng bánh xe cuộn (drum picker) mô phỏng chuẩn iOS UIPickerView với snap scroll mượt.",
+      "importPath": "@vbotma/ui/components/ui/time/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Column",
+        "Item",
+        "Separator",
+        "Time"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/time/index.ts",
+        "src/lib/components/ui/time/time-column.svelte",
+        "src/lib/components/ui/time/time-item.svelte",
+        "src/lib/components/ui/time/time-separator.svelte",
+        "src/lib/components/ui/time/time.svelte"
+      ],
+      "dependencies": [
+        "@internationalized/date",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "hourCycle",
+          "label": "Định dạng giờ (hourCycle)",
+          "type": "select",
+          "defaultValue": 24,
+          "options": [
+            {
+              "label": "24 giờ",
+              "value": 24
+            },
+            {
+              "label": "12 giờ (AM/PM)",
+              "value": 12
+            }
+          ]
+        },
+        {
+          "key": "showSeconds",
+          "label": "Hiện cột giây",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "Time",
+          "bindable": true,
+          "description": "Đối tượng Time từ @internationalized/date."
+        },
+        {
+          "name": "hourCycle",
+          "type": "12 | 24",
+          "defaultValue": "24",
+          "description": "Chu kỳ 12h hoặc 24h."
+        },
+        {
+          "name": "showSeconds",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Hiển thị thêm cột giây."
+        }
+      ]
+    },
+    {
+      "id": "time-picker",
+      "name": "TimePicker",
+      "category": "selection_datetime",
+      "origin": "vbot_custom",
+      "stageLayout": "centered",
+      "description": "Nút bấm Trigger mở Popover chứa Time drum picker iOS, có nút Xác nhận / Huỷ đồng bộ an toàn.",
+      "importPath": "@vbotma/ui/components/ui/time-picker/index.js",
+      "importStyle": "named",
+      "exports": [
+        "TimePicker"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/time-picker/index.ts",
+        "src/lib/components/ui/time-picker/time-picker.svelte"
+      ],
+      "dependencies": [
+        "@internationalized/date",
+        "@lucide/svelte",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "placeholder",
+          "label": "Placeholder",
+          "type": "text",
+          "defaultValue": "Chọn giờ"
+        },
+        {
+          "key": "hourCycle",
+          "label": "Định dạng giờ",
+          "type": "select",
+          "defaultValue": 24,
+          "options": [
+            {
+              "label": "24 giờ",
+              "value": 24
+            },
+            {
+              "label": "12 giờ (AM/PM)",
+              "value": 12
+            }
+          ]
+        },
+        {
+          "key": "showSeconds",
+          "label": "Hiện giây",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "size",
+          "label": "Kích thước",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            }
+          ]
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "value",
+          "type": "Time",
+          "bindable": true,
+          "description": "Đối tượng Time từ @internationalized/date."
+        },
+        {
+          "name": "hourCycle",
+          "type": "12 | 24",
+          "defaultValue": "24",
+          "description": "Chu kỳ giờ."
+        },
+        {
+          "name": "showSeconds",
+          "type": "boolean",
+          "defaultValue": "false",
+          "description": "Hiển thị giây."
+        },
+        {
+          "name": "onValueChange",
+          "type": "(value: Time) => void",
+          "description": "Callback khi người dùng bấm Xác nhận."
+        }
+      ]
+    },
+    {
+      "id": "toggle",
+      "name": "Toggle",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nút bật/tắt 2 trạng thái (pressed) dùng cho thanh công cụ hoặc bộ lọc nhanh.",
+      "importPath": "@vbotma/ui/components/ui/toggle/index.js",
+      "importStyle": "named",
+      "exports": [
+        "toggleVariants",
+        "Root",
+        "Toggle"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/toggle/index.ts",
+        "src/lib/components/ui/toggle/toggle.svelte"
+      ],
+      "dependencies": [
+        "bits-ui",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "label",
+          "label": "Nhãn",
+          "type": "text",
+          "defaultValue": "In đậm"
+        },
+        {
+          "key": "variant",
+          "label": "Variant",
+          "type": "select",
+          "defaultValue": "outline",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "Outline",
+              "value": "outline"
+            }
+          ]
+        },
+        {
+          "key": "size",
+          "label": "Size",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            }
+          ]
+        },
+        {
+          "key": "pressed",
+          "label": "Đang bật (pressed)",
+          "type": "boolean",
+          "defaultValue": false
+        },
+        {
+          "key": "disabled",
+          "label": "Disabled",
+          "type": "boolean",
+          "defaultValue": false
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "pressed",
+          "type": "boolean",
+          "defaultValue": "false",
+          "bindable": true,
+          "description": "Trạng thái bật/tắt hiện tại."
+        },
+        {
+          "name": "variant",
+          "type": "\"default\" | \"outline\"",
+          "defaultValue": "\"default\"",
+          "description": "Kiểu hiển thị nút toggle."
+        },
+        {
+          "name": "size",
+          "type": "\"default\" | \"sm\" | \"lg\"",
+          "defaultValue": "\"default\"",
+          "description": "Kích thước nút."
+        }
+      ]
+    },
+    {
+      "id": "toggle-group",
+      "name": "ToggleGroup",
+      "category": "actions_feedback",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Nhóm các nút Toggle chọn đơn hoặc chọn nhiều giá trị.",
+      "importPath": "@vbotma/ui/components/ui/toggle-group/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Item",
+        "ToggleGroup",
+        "ToggleGroupItem"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/toggle-group/index.ts",
+        "src/lib/components/ui/toggle-group/toggle-group-item.svelte",
+        "src/lib/components/ui/toggle-group/toggle-group.svelte"
+      ],
+      "dependencies": [
+        "bits-ui",
+        "svelte",
+        "tailwind-variants"
+      ],
+      "controls": [
+        {
+          "key": "variant",
+          "label": "Variant",
+          "type": "select",
+          "defaultValue": "outline",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "Outline",
+              "value": "outline"
+            }
+          ]
+        },
+        {
+          "key": "size",
+          "label": "Size",
+          "type": "select",
+          "defaultValue": "default",
+          "options": [
+            {
+              "label": "Default",
+              "value": "default"
+            },
+            {
+              "label": "SM",
+              "value": "sm"
+            },
+            {
+              "label": "LG",
+              "value": "lg"
+            }
+          ]
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "type",
+          "type": "\"single\" | \"multiple\"",
+          "required": true,
+          "description": "Chế độ chọn 1 hoặc nhiều mục."
+        },
+        {
+          "name": "value",
+          "type": "string | string[]",
+          "bindable": true,
+          "description": "Giá trị đang được chọn."
+        }
+      ]
+    },
+    {
+      "id": "tooltip",
+      "name": "Tooltip",
+      "category": "overlays_sheets",
+      "origin": "shadcn_primitive",
+      "stageLayout": "centered",
+      "description": "Gợi ý nổi ngắn gọn khi di chuột hoặc focus (yêu cầu bọc Tooltip.Provider ở ngoài).",
+      "importPath": "@vbotma/ui/components/ui/tooltip/index.js",
+      "importStyle": "namespace",
+      "exports": [
+        "Root",
+        "Trigger",
+        "Content",
+        "Provider",
+        "Portal",
+        "Tooltip",
+        "TooltipContent",
+        "TooltipTrigger",
+        "TooltipProvider",
+        "TooltipPortal"
+      ],
+      "sourceFiles": [
+        "src/lib/components/ui/tooltip/index.ts",
+        "src/lib/components/ui/tooltip/tooltip-content.svelte",
+        "src/lib/components/ui/tooltip/tooltip-portal.svelte",
+        "src/lib/components/ui/tooltip/tooltip-provider.svelte",
+        "src/lib/components/ui/tooltip/tooltip-trigger.svelte",
+        "src/lib/components/ui/tooltip/tooltip.svelte"
+      ],
+      "dependencies": [
+        "bits-ui",
+        "svelte"
+      ],
+      "controls": [
+        {
+          "key": "triggerLabel",
+          "label": "Chữ nút trigger",
+          "type": "text",
+          "defaultValue": "Di chuột hoặc chạm"
+        },
+        {
+          "key": "content",
+          "label": "Nội dung Tooltip",
+          "type": "text",
+          "defaultValue": "Gợi ý chi tiết cho thao tác này"
+        }
+      ],
+      "presets": [],
+      "propsTable": [
+        {
+          "name": "Tooltip.Provider",
+          "type": "Component",
+          "required": true,
+          "description": "Bắt buộc bọc ở root layout hoặc quanh Tooltip."
+        }
+      ]
+    }
+  ]
+}

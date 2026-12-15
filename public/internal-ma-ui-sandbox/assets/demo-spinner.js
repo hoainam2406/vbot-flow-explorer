@@ -1,0 +1,1 @@
+import{Dn as e,En as t,_t as n,an as r,it as i,vt as a,xn as o}from"./sandbox.js";import{i as s}from"./demo-button.js";var c=new Set([`$$slots`,`$$events`,`$$legacy`,`class`]);function l(l,u){e(u,!0);let d=n(u,c);{let e=o(()=>s(`size-4 animate-spin`,u.class));i(l,a({role:`status`,"aria-label":`Loading`,get class(){return r(e)}},()=>d))}t()}export{l as t};

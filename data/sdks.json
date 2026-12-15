@@ -4589,6 +4589,313 @@
         }
       ],
       "mergeDecisions": []
+    },
+    {
+      "id": "miniapp-ui",
+      "group": "miniapp",
+      "visibility": "private",
+      "platform": "web",
+      "role": "miniapp_client",
+      "name": "VBot Mini App UI Kit",
+      "packageName": "@vbotma/ui (61 nhóm component Svelte 5)",
+      "distribution": "npm",
+      "lifecycleStatus": "active",
+      "currentVersion": "1.8.3",
+      "publishedVersion": "1.8.3",
+      "minSupportedVersion": "1.6.0",
+      "minOsVersion": "Svelte ^5.0.0 · Tailwind CSS v4 · iOS/Android WebView",
+      "owner": "Mini App Platform Team",
+      "repoUrl": "https://github.com/VBotDevTeam/vb-ma-ui",
+      "sourceRepo": "VBotDevTeam/vb-ma-ui",
+      "publishRepo": "github:VBotDevTeam/vb-ma-ui#v1.8.3",
+      "trackingBranch": "main",
+      "summary": "Thư viện UI Svelte 5 + Tailwind CSS v4 chuẩn iOS cho toàn bộ VBot Mini App: gồm 6 Core layout/state (Header, PullToRefresh, LoadMore, CenterLoading, EmptyState, ErrorState) và 55 UI components (Chip, DatePicker, TimePicker, DrawerSelect, Form, ListGroup, SettingsList, StatGrid, Sonner...).",
+      "coreDependencies": [
+        "svelte ^5.0.0",
+        "bits-ui ^2.16.3",
+        "tailwind-variants ^3.2.2",
+        "vaul-svelte 1.0.0-next.7",
+        "svelte-sonner ^1.1.0",
+        "@internationalized/date ^3.12.0",
+        "@vbotma/sdk/svelte"
+      ],
+      "relatedNodeIds": [
+        "vbot-app",
+        "mod-miniapp-hub",
+        "miniapp-list"
+      ],
+      "releases": [
+        {
+          "version": "1.8.3",
+          "releaseDate": "2026-07-24",
+          "channel": "stable",
+          "status": "recommended",
+          "summary": "Sửa lỗi tương thích iOS Safari cho Chip bằng cách thay color-mix() sang rgba().",
+          "highlights": [],
+          "fixes": [
+            "chip: thay color-mix() bằng rgba() để hiển thị đúng trên WebView iOS cũ (f03c05e)"
+          ],
+          "breakingChanges": []
+        },
+        {
+          "version": "1.8.2",
+          "releaseDate": "2026-07-01",
+          "channel": "stable",
+          "status": "supported",
+          "summary": "Khắc phục các lỗi bố cục và logic trong các UI component.",
+          "highlights": [],
+          "fixes": [
+            "Sửa lỗi layout và logic trên các component UI (d2f1871)"
+          ],
+          "breakingChanges": []
+        },
+        {
+          "version": "1.8.1",
+          "releaseDate": "2026-05-31",
+          "channel": "stable",
+          "status": "supported",
+          "summary": "Ngăn nổi bọt sự kiện click khi bấm nút xoá nhanh trên Select và DrawerSelect.",
+          "highlights": [],
+          "fixes": [
+            "Chặn event bubbling của nút clear icon trong Select & DrawerSelect trigger (e52e0c0)"
+          ],
+          "breakingChanges": []
+        },
+        {
+          "version": "1.8.0",
+          "releaseDate": "2026-05-31",
+          "channel": "stable",
+          "status": "supported",
+          "summary": "Thêm tính năng clearable cho Select/DrawerSelect và nâng cấp animation cho Sonner toast.",
+          "highlights": [
+            "Thêm prop clearable cho Select và DrawerSelect",
+            "Cải thiện style và exit animation trượt lên cho Sonner toast"
+          ],
+          "fixes": [],
+          "breakingChanges": []
+        },
+        {
+          "version": "1.7.0",
+          "releaseDate": "2026-04-29",
+          "channel": "stable",
+          "status": "supported",
+          "summary": "Bổ sung DrawerSelect (single/multiple) và hệ thống Form validation (Form, FormField, FormLabel).",
+          "highlights": [
+            "Thêm DrawerSelect cho trải nghiệm chọn dạng bottom sheet trên mobile",
+            "Thêm Form, FormField, FormLabel, FormButton với rule validation và tích hợp Input/Textarea"
+          ],
+          "fixes": [],
+          "breakingChanges": []
+        },
+        {
+          "version": "1.6.0",
+          "releaseDate": "2026-04-20",
+          "channel": "stable",
+          "status": "supported",
+          "summary": "Ra mắt EmptyState và ErrorState hỗ trợ đa kích thước và mode.",
+          "highlights": [
+            "Thêm EmptyState (layout, size, mode, hideIcon)",
+            "Thêm ErrorState (size, mode, onRetry)"
+          ],
+          "fixes": [],
+          "breakingChanges": []
+        }
+      ],
+      "flows": [
+        {
+          "id": "ma-ui-header-lifecycle",
+          "title": "Đồng bộ Header & Đóng Mini App về Host Native",
+          "category": "bridge",
+          "trigger": "Mỗi route SvelteKit gọi setHeader({ title, showBack, showClose })",
+          "summary": "Header.svelte đọc state phản ứng từ stores/header.svelte.ts, áp safe-area-inset-top và điều phối nút Back (history.back/goto) hoặc Close (postEvent(\"close\")).",
+          "steps": [
+            {
+              "order": 1,
+              "title": "Cấu hình Header theo trang",
+              "layer": "@vbotma/ui/stores/header.svelte.ts",
+              "method": "setHeader(config)",
+              "detail": "Ghi đè cấu hình title, nút trái/phải và bottomContent cho trang hiện tại."
+            },
+            {
+              "order": 2,
+              "title": "Render thanh điều hướng iOS",
+              "layer": "@vbotma/ui/header/Header.svelte",
+              "method": "getHeaderConfig()",
+              "detail": "Render thanh 44px + view-transition-name: ios-header + safe-area-inset-top."
+            },
+            {
+              "order": 3,
+              "title": "Xử lý nút Đóng / Quay lại",
+              "layer": "@vbotma/sdk/svelte",
+              "method": "postEvent(\"close\")",
+              "detail": "Nếu showClose=true sẽ gọi postEvent(\"close\") để Native Host đóng WebView."
+            }
+          ],
+          "apiMethods": [
+            "setHeader",
+            "postEvent(\"close\")",
+            "goto"
+          ],
+          "callbacks": [
+            "leftActions",
+            "rightActions",
+            "bottomContent"
+          ],
+          "guards": [
+            "window.history.length > 1 fallback goto(\"/\")"
+          ],
+          "edgeCases": [
+            "View Transitions giữ nguyên ios-header đứng yên khi push/pop trang"
+          ],
+          "codeRefs": [
+            "vb-ma-ui/src/lib/header/Header.svelte"
+          ]
+        }
+      ],
+      "versionSnapshots": [
+        {
+          "id": "ma-ui-snap-160",
+          "version": "1.6.0",
+          "label": "@vbotma/ui 1.6.0",
+          "era": "previous",
+          "releaseDate": "2026-04-20",
+          "engine": "Svelte 5 + Tailwind v4 + bits-ui",
+          "summary": "Có 6 Core components, EmptyState/ErrorState và bộ primitives cơ bản, nhưng chưa có DrawerSelect và Form validation.",
+          "architectureNotes": [
+            "Chưa có DrawerSelect vaul-svelte & Form.Root"
+          ],
+          "flowSpecs": {
+            "ma-ui-header-lifecycle": {
+              "status": "supported",
+              "mechanism": "setHeader + postEvent(\"close\")",
+              "steps": [
+                "setHeader",
+                "Header.svelte"
+              ],
+              "methods": [
+                "setHeader",
+                "postEvent"
+              ],
+              "guards": [],
+              "limitations": [],
+              "codeRefs": []
+            }
+          }
+        },
+        {
+          "id": "ma-ui-snap-183",
+          "version": "1.8.3",
+          "label": "@vbotma/ui 1.8.3 (Hiện tại)",
+          "era": "current",
+          "releaseDate": "2026-07-24",
+          "engine": "Svelte 5.54 + Tailwind v4.2 + bits-ui 2.16",
+          "summary": "Đầy đủ 61 nhóm component: thêm DrawerSelect (single/multi + clearable), Form validation, Sonner slide-up và Chip rgba() tương thích iOS.",
+          "architectureNotes": [
+            "61 nhóm component chia thành 6 Core + 55 UI primitives & custom VBot",
+            "Chip thay color-mix() sang rgba() cho iOS Safari"
+          ],
+          "flowSpecs": {
+            "ma-ui-header-lifecycle": {
+              "status": "supported",
+              "mechanism": "setHeader + view-transition-name + postEvent(\"close\")",
+              "steps": [
+                "setHeader",
+                "Header.svelte",
+                "postEvent(\"close\")"
+              ],
+              "methods": [
+                "setHeader",
+                "postEvent",
+                "goto"
+              ],
+              "guards": [
+                "history.length fallback"
+              ],
+              "limitations": [],
+              "codeRefs": []
+            }
+          }
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "cap-ma-ui-core-shell",
+          "title": "Core Shell & State (Header, PullToRefresh, LoadMore, Empty/Error)",
+          "domain": "miniapp_bridge",
+          "status": "stable",
+          "plainSummary": "Cung cấp bộ khung chuẩn iOS cho mọi Mini App: thanh Header đồng bộ setHeader(), kéo xuống làm mới, tự động tải thêm và các màn trạng thái Loading/Empty/Error.",
+          "howToUse": "import { Header, setHeader, PullToRefresh, LoadMore, CenterLoading, EmptyState, ErrorState } from \"@vbotma/ui\";",
+          "apiCalls": [
+            "setHeader({ title, showBack, showClose })",
+            "<PullToRefresh onRefresh={...} />",
+            "<LoadMore onLoadMore={...} {hasMore} />"
+          ],
+          "events": [
+            "Header nút Close gọi postEvent(\"close\") của @vbotma/sdk/svelte",
+            "Header nút Back gọi history.back() / goto(\"/\")"
+          ],
+          "hostUsageRefs": [
+            "vb-ma-ui/src/lib/index.ts",
+            "vb-ma-call-transfer",
+            "vb-ma-user-contact"
+          ],
+          "knownLimits": [
+            "Cần cấu hình @source \"../../node_modules/@vbotma/ui/dist\" trong layout.css để Tailwind v4 sinh đủ class."
+          ],
+          "linkedFlowIds": [
+            "ma-ui-header-lifecycle"
+          ]
+        },
+        {
+          "id": "cap-ma-ui-ios-controls",
+          "title": "Bộ Control Custom Mobile & Form Validation (@vbotma/ui)",
+          "domain": "miniapp_bridge",
+          "status": "stable",
+          "plainSummary": "Bao gồm Chip 24 màu iOS-safe, DrawerSelect (single/multi), DatePicker (date/datetime), Time drum iOS, Form validation, ListGroup, SettingsList, StatGrid và Sonner Toast.",
+          "howToUse": "Import theo từng module con dưới @vbotma/ui/components/ui/<tên>/index.js hoặc mở tab UI Kit trong Mini App Studio để thử live và copy code.",
+          "apiCalls": [
+            "@vbotma/ui/components/ui/drawer-select/index.js",
+            "@vbotma/ui/components/ui/date-picker/index.js",
+            "@vbotma/ui/components/ui/form/index.js",
+            "@vbotma/ui/components/ui/chip/index.js"
+          ],
+          "events": [
+            "onValueChange / onvalidsubmit / toast.success()"
+          ],
+          "hostUsageRefs": [
+            "vb-ma-ui/src/lib/components/ui"
+          ],
+          "knownLimits": [
+            "Khi cài bằng pnpm v9+ qua GitHub cần thêm \"@vbotma/ui\" vào pnpm.onlyBuiltDependencies."
+          ],
+          "linkedFlowIds": []
+        },
+        {
+          "id": "cap-ma-ui-theming-transitions",
+          "title": "iOS Typography Scale, Dark Mode & View Transitions",
+          "domain": "miniapp_bridge",
+          "status": "stable",
+          "plainSummary": "Đồng bộ theme Light/Dark qua OKLCH tokens + mode-watcher cho Sonner Toast, chuẩn cỡ chữ iOS (13/15/17px) và hiệu ứng chuyển trang push/pop kiểu UINavigationController.",
+          "howToUse": "Import CSS của @vbotma/ui và gắn <ModeWatcher /> + <Toaster /> tại +layout.svelte.",
+          "apiCalls": [
+            "ModeWatcher / setMode",
+            "Toaster (sonner)"
+          ],
+          "events": [
+            "data-nav-direction=\"forward\" | \"back\""
+          ],
+          "hostUsageRefs": [
+            "vb-ma-ui/src/app.css"
+          ],
+          "knownLimits": [
+            "Cỡ chữ text-xs/sm/base trong Tailwind được ghi đè theo chuẩn iOS HIG nên không nên trộn CSS root ngoài Mini App."
+          ],
+          "linkedFlowIds": [
+            "ma-ui-header-lifecycle"
+          ]
+        }
+      ],
+      "mergeDecisions": []
     }
   ],
   "compatibilityMatrix": [
@@ -4649,6 +4956,20 @@
       "minAndroidApi": "API 23 (compileSdk 34)",
       "notes": "Phân phối Maven tĩnh qua raw.githubusercontent.com/VBotDevTeam/VBotPhoneSDKPrivate/main/; app tích hợp AAR phải khai báo thêm các transitive deps (rxjava2, retrofit2, okhttp, timber, spongycastle).",
       "verifiedAt": "2026-12-01"
+    },
+    {
+      "id": "compat-miniapp-ui-1-8-3",
+      "hostRelease": "Mini App Web Bundle (@vbotma/ui 1.8.3 + @vbotma/sdk 1.3.3)",
+      "status": "verified",
+      "callIosVersion": "-",
+      "callAndroidVersion": "-",
+      "miniAppHostIosVersion": "VbMaSDKPod 0.1.0",
+      "miniAppHostAndroidVersion": "vbotma-sdk-release.aar",
+      "miniAppWebSdkRange": "@vbotma/sdk 1.3.3 + @vbotma/ui 1.8.3",
+      "minIosOs": "iOS 15.6+ (WebKit)",
+      "minAndroidApi": "API 25+ (Android WebView)",
+      "notes": "Header trong @vbotma/ui 1.8.3 gọi postEvent(\"close\") qua @vbotma/sdk/svelte; Chip đã thay color-mix() bằng rgba() tương thích iOS.",
+      "verifiedAt": "2026-12-15"
     }
   ]
 }

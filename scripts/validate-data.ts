@@ -3,9 +3,11 @@ import {
   listAvailableBranches,
   loadCodebaseRegistryForBranch,
   loadMergedDatasetForBranch,
+  loadMiniAppUiCatalog,
   loadSdkRegistryForBranch,
 } from '../plugins/flowDataPlugin';
 import { validateCodebaseRegistry } from '../src/data/codebaseSchema';
+import { validateMiniAppUiCatalog } from '../src/data/miniAppUiSchema';
 import type { MergedFlowDataset } from '../src/data/schema';
 import { validateSdkRegistry } from '../src/data/sdkSchema';
 
@@ -92,6 +94,28 @@ for (const branch of branches) {
       `❌ [${branch.id}] Codebase registry validation failed:\n  - ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+}
+
+try {
+  const uiCatalog = loadMiniAppUiCatalog(rootDir);
+  if (uiCatalog) {
+    const uiValidation = validateMiniAppUiCatalog(uiCatalog);
+    if (!uiValidation.ok) {
+      hasError = true;
+      console.error(
+        `❌ Mini App UI catalog validation failed:\n  - ${uiValidation.errors.join('\n  - ')}`,
+      );
+    } else {
+      console.log(
+        `✅ Mini App UI catalog hợp lệ (${uiValidation.data.packageName}@${uiValidation.data.version}, ${uiValidation.data.components.length} component).`,
+      );
+    }
+  }
+} catch (err) {
+  hasError = true;
+  console.error(
+    `❌ Mini App UI catalog validation failed:\n  - ${err instanceof Error ? err.message : String(err)}`,
+  );
 }
 
 if (hasError) {

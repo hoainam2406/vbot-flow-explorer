@@ -37,6 +37,11 @@ import {
   saveLayoutDirection,
 } from './core/explorerPreferences';
 import { getNodeDisplayLabel, isVisibleForMode, isVisibleForPlatform } from './core/graphEngine';
+import {
+  getConfiguredAdminPasscodeHash,
+  loadAdminUnlocked,
+  saveAdminUnlocked,
+} from './core/adminAccess';
 import { exportNodeOverviewMarkdown } from './core/publicMarkdownExport';
 import type { DraftPatch } from './core/datasetDraftStore';
 import {
@@ -94,11 +99,22 @@ const SdkManagerModal = __ENABLE_TECH_MODE__
 const CodebaseNavigatorModal = __ENABLE_TECH_MODE__
   ? defineAsyncComponent(() => import('./components/CodebaseNavigatorModal.vue'))
   : null;
+const AdminUnlockModal = __ENABLE_TECH_MODE__
+  ? defineAsyncComponent(() => import('./components/AdminUnlockModal.vue'))
+  : null;
 
 const explorer = createFlowExplorerState(dataset, __ENABLE_TECH_MODE__);
 provide(FLOW_EXPLORER_KEY, explorer);
 
 const { pushToast } = useToast();
+const adminPasscodeHash = __ENABLE_TECH_MODE__ ? getConfiguredAdminPasscodeHash() : '';
+const adminGateActive = __ENABLE_TECH_MODE__ && Boolean(adminPasscodeHash);
+const adminUnlocked = ref<boolean>(
+  !adminGateActive || import.meta.env.DEV || loadAdminUnlocked(adminPasscodeHash),
+);
+const isMiniAppOnlyMode = computed(() => adminGateActive && !adminUnlocked.value);
+const unlockModalOpen = ref(false);
+const adminWorkspaceHydrated = ref(false);
 const searchOpen = ref(false);
 const parityOpen = ref(false);
 const guideOpen = ref(false);
@@ -175,7 +191,7 @@ const openMiniAppBridge = (context?: MiniAppBridgeLaunchContext) => {
 };
 
 const openParity = () => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   miniAppModalOpen.value = false;
   governanceOpen.value = false;
   sdkManagerOpen.value = false;
@@ -185,7 +201,7 @@ const openParity = () => {
 };
 
 const openGovernance = (tab: GovernanceHubTab = 'dashboard') => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   miniAppModalOpen.value = false;
   parityOpen.value = false;
   sdkManagerOpen.value = false;
@@ -196,7 +212,7 @@ const openGovernance = (tab: GovernanceHubTab = 'dashboard') => {
 };
 
 const openSdkManager = (context?: SdkManagerLaunchContext) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   miniAppModalOpen.value = false;
   parityOpen.value = false;
   governanceOpen.value = false;
@@ -220,7 +236,7 @@ const openSdkManager = (context?: SdkManagerLaunchContext) => {
 };
 
 const openCodebaseNavigator = () => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   miniAppModalOpen.value = false;
   parityOpen.value = false;
   governanceOpen.value = false;
@@ -444,20 +460,20 @@ const handleImportCodebaseJson = async (rawJson: string) => {
 };
 
 const openSourcePeek = (context?: SourcePeekLaunchContext) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   sourcePeekContext.value = context ?? null;
   sourcePeekOpen.value = true;
 };
 
 const refreshLocalGitStatus = async () => {
-  if (!__ENABLE_TECH_MODE__ || !import.meta.env.DEV) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value || !import.meta.env.DEV) return;
   const { fetchLocalGitStatus } = await import('./core/sourcePeekClient');
   const res = await fetchLocalGitStatus();
   localGitStatus.value = res.ok ? res.data : null;
 };
 
 const handleCompareBranch = async (targetBranchId: string) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   try {
     const [{ diffDatasets }, baseDs] = await Promise.all([
       import('./core/flowSnapshotDiff'),
@@ -492,7 +508,7 @@ const handleCompareBranch = async (targetBranchId: string) => {
 };
 
 const handleHighlightGitDirty = async () => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   await refreshLocalGitStatus();
   const dirtyFiles = [
     ...(localGitStatus.value?.ios?.changedFiles ?? []),
@@ -537,12 +553,13 @@ const handleHighlightGitDirty = async () => {
 };
 
 const openSettings = (tab: 'paths' | 'media' | 'backup' = 'paths') => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   settingsInitialTab.value = tab;
   settingsOpen.value = true;
 };
 
 const startAppTour = async (requestedTrack?: AppTourTrack) => {
+  if (isMiniAppOnlyMode.value) return;
   const track: AppTourTrack =
     __ENABLE_TECH_MODE__ &&
     (requestedTrack === 'tech' ||
@@ -661,19 +678,19 @@ const handleGuideQuickAction = (action: GuideQuickAction) => {
 };
 
 const openImpact = (context?: ImpactLaunchContext) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   impactLaunchContext.value = context ?? null;
   impactOpen.value = true;
 };
 
 const openAddFlow = (anchorNode: FlowNodeData) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   addFlowAnchor.value = anchorNode;
   addFlowOpen.value = true;
 };
 
 const handleEditEdge = (edgeId: string) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   const branchEdge = explorer.dataset.branchEdges.find((e) => e.id === edgeId);
   if (branchEdge) {
     editingEdgeParentId.value = explorer.dataset.rootNode.id;
@@ -726,7 +743,7 @@ const findScenarioOwnerParentId = (scenarioId: string): string | null => {
 };
 
 const handleCreateScenario = () => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   editingScenario.value = null;
   const preferredParent =
     (explorer.focusRootId.value && explorer.dataset.subtreesByParentId[explorer.focusRootId.value]
@@ -741,7 +758,7 @@ const handleCreateScenario = () => {
 };
 
 const handleEditScenario = (sc: Scenario) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   editingScenario.value = sc;
   editingScenarioParentId.value = findScenarioOwnerParentId(sc.id);
   scenarioRecordedIds.value = null;
@@ -818,7 +835,7 @@ const handleSwitchBranch = async (
   nextBranchId: string,
   options?: { silent?: boolean; force?: boolean },
 ) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   if (!availableBranches.some((b) => b.id === nextBranchId)) {
     pushToast(`Không tìm thấy nhánh "${nextBranchId}"`, 'error');
     return;
@@ -856,7 +873,7 @@ const handleSwitchBranch = async (
 };
 
 const handleApplyDraftPatch = async (patch: DraftPatch) => {
-  if (!__ENABLE_TECH_MODE__) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value) return;
   const next = [...draftPatches.value, patch];
   await syncDraftOverlay(next, true);
   if (draftPatches.value.length === next.length) {
@@ -866,7 +883,7 @@ const handleApplyDraftPatch = async (patch: DraftPatch) => {
 };
 
 const handleApplyDraftPatches = async (patches: DraftPatch[]) => {
-  if (!__ENABLE_TECH_MODE__ || patches.length === 0) return;
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value || patches.length === 0) return;
   const next = [...draftPatches.value, ...patches];
   await syncDraftOverlay(next, true);
   if (draftPatches.value.length === next.length) {
@@ -1042,6 +1059,137 @@ const handlePaletteExportMermaid = async () => {
   );
 };
 
+const VALID_MINI_APP_TABS = new Set<NonNullable<MiniAppBridgeLaunchContext['tab']>>([
+  'sandbox',
+  'simulator',
+  'protocol',
+  'ui-kit',
+  'catalog',
+  'permissions',
+  'parity',
+]);
+
+const parseUrlParams = (): URLSearchParams => {
+  const hashQuery = window.location.hash.includes('?')
+    ? window.location.hash.slice(window.location.hash.indexOf('?'))
+    : '';
+  return new URLSearchParams(hashQuery || window.location.search);
+};
+
+const applyMiniAppStandaloneInitialState = () => {
+  explorer.setAudienceMode('tech');
+  explorer.setPlatformMode('compare');
+
+  const mergedParams = parseUrlParams();
+  const bridgeParam = mergedParams.get('bridge');
+  const appParam = mergedParams.get('app');
+  const componentParam = mergedParams.get('component');
+  const validTab =
+    bridgeParam && VALID_MINI_APP_TABS.has(bridgeParam as NonNullable<MiniAppBridgeLaunchContext['tab']>)
+      ? (bridgeParam as NonNullable<MiniAppBridgeLaunchContext['tab']>)
+      : 'sandbox';
+
+  miniAppLaunchContext.value = {
+    tab: validTab,
+    ...(appParam && appParam.startsWith('vb-ma-') ? { miniAppId: appParam } : {}),
+    ...(componentParam ? { componentId: componentParam } : {}),
+  };
+  miniAppModalOpen.value = true;
+  hydrated.value = true;
+};
+
+const handleStandaloneContextChange = (ctx: MiniAppBridgeLaunchContext) => {
+  if (!isMiniAppOnlyMode.value) return;
+  miniAppLaunchContext.value = ctx;
+  if (hydrated.value) {
+    syncToUrl();
+  }
+};
+
+const hydrateAdminWorkspace = async () => {
+  if (!__ENABLE_TECH_MODE__ || isMiniAppOnlyMode.value || adminWorkspaceHydrated.value) return;
+  adminWorkspaceHydrated.value = true;
+
+  const savedPrefs = loadSavedExplorerPrefs();
+  const initialBranchId = resolveInitialBranchId({
+    allowTechMode: __ENABLE_TECH_MODE__,
+    search: window.location.search,
+    hash: window.location.hash,
+    savedPrefs,
+    availableBranchIds: availableBranches.map((b) => b.id),
+    defaultBranchId,
+  });
+  if (initialBranchId && initialBranchId !== defaultBranchId) {
+    await handleSwitchBranch(initialBranchId, { silent: true, force: true });
+  } else {
+    const { loadDraftPatches } = await import('./core/datasetDraftStore');
+    const saved = loadDraftPatches(explorer.activeBranchId.value);
+    if (saved.length > 0) {
+      await syncDraftOverlay(saved, false);
+    }
+    await loadSdkRegistryForCurrentBranch(explorer.activeBranchId.value);
+    await loadCodebaseRegistryForCurrentBranch(explorer.activeBranchId.value);
+  }
+  if (import.meta.env.DEV) {
+    try {
+      const resp = await fetch('/__vbot-dev/status');
+      if (resp.ok) {
+        const data = (await resp.json()) as { writable?: boolean };
+        localDevWritable.value = Boolean(data.writable);
+      }
+    } catch {
+      localDevWritable.value = false;
+    }
+    void refreshLocalGitStatus();
+  }
+};
+
+const handleAdminUnlocked = async () => {
+  saveAdminUnlocked(adminPasscodeHash, true);
+  adminUnlocked.value = true;
+  miniAppModalOpen.value = false;
+  miniAppLaunchContext.value = null;
+  await hydrateAdminWorkspace();
+  const savedPrefs = loadSavedExplorerPrefs();
+  const resolved = resolveInitialExplorerState({
+    allowTechMode: __ENABLE_TECH_MODE__,
+    search: '',
+    hash: '',
+    savedPrefs,
+  });
+  explorer.setAudienceMode(resolved.audienceMode);
+  explorer.setPlatformMode(resolved.platformMode);
+  syncToUrl();
+  pushToast('Đã mở khóa chế độ quản lý', 'success');
+};
+
+const handleLockAdmin = () => {
+  if (!adminGateActive) return;
+  saveAdminUnlocked(adminPasscodeHash, false);
+  parityOpen.value = false;
+  governanceOpen.value = false;
+  sdkManagerOpen.value = false;
+  codebaseNavigatorOpen.value = false;
+  searchOpen.value = false;
+  guideOpen.value = false;
+  tourOpen.value = false;
+  settingsOpen.value = false;
+  impactOpen.value = false;
+  addFlowOpen.value = false;
+  edgeEditorOpen.value = false;
+  scenarioEditorOpen.value = false;
+  sourcePeekOpen.value = false;
+  unlockModalOpen.value = false;
+  explorer.setZenMode(false);
+  explorer.setAudienceMode('tech');
+  explorer.setPlatformMode('compare');
+  miniAppLaunchContext.value = { tab: 'sandbox' };
+  miniAppModalOpen.value = true;
+  adminUnlocked.value = false;
+  syncToUrl();
+  pushToast('Đã khóa về chế độ chỉ xem Mini App Studio', 'info');
+};
+
 const applyInitialState = () => {
   const savedDir = loadSavedLayoutDirection();
   if (savedDir) {
@@ -1059,26 +1207,17 @@ const applyInitialState = () => {
     explorer.setAudienceMode(initial.audienceMode);
     explorer.setPlatformMode(initial.platformMode);
 
-    const hashQuery = window.location.hash.includes('?')
-      ? window.location.hash.slice(window.location.hash.indexOf('?'))
-      : '';
-    const mergedParams = new URLSearchParams(hashQuery || window.location.search);
+    const mergedParams = parseUrlParams();
     const bridgeParam = mergedParams.get('bridge');
     const appParam = mergedParams.get('app');
-    const validBridgeTabs = new Set<NonNullable<MiniAppBridgeLaunchContext['tab']>>([
-      'sandbox',
-      'simulator',
-      'protocol',
-      'catalog',
-      'permissions',
-      'parity',
-    ]);
+    const componentParam = mergedParams.get('component');
     const viewParam = mergedParams.get('view');
-    if (bridgeParam && validBridgeTabs.has(bridgeParam as NonNullable<MiniAppBridgeLaunchContext['tab']>)) {
+    if (bridgeParam && VALID_MINI_APP_TABS.has(bridgeParam as NonNullable<MiniAppBridgeLaunchContext['tab']>)) {
       explorer.setAudienceMode('tech');
       openMiniAppBridge({
         tab: bridgeParam as NonNullable<MiniAppBridgeLaunchContext['tab']>,
         miniAppId: appParam && appParam.startsWith('vb-ma-') ? appParam : undefined,
+        ...(componentParam ? { componentId: componentParam } : {}),
       });
     } else if (viewParam === 'parity') {
       openParity();
@@ -1150,40 +1289,53 @@ const applyInitialState = () => {
 
 const syncToUrl = () => {
   const params = new URLSearchParams();
-  if (explorer.focusRootId.value) {
-    params.set('focus', explorer.focusRootId.value);
-  }
-  if (explorer.selectedNodeId.value) {
-    params.set('node', explorer.selectedNodeId.value);
-  }
-  if (__ENABLE_TECH_MODE__) {
-    if (availableBranches.length > 1 && explorer.activeBranchId.value) {
-      params.set('branch', explorer.activeBranchId.value);
+  if (isMiniAppOnlyMode.value) {
+    const tab = miniAppLaunchContext.value?.tab;
+    if (tab && tab !== 'sandbox') {
+      params.set('bridge', tab);
     }
-    params.set('mode', explorer.audienceMode.value);
-    if (explorer.audienceMode.value === 'tech') {
-      params.set('platform', explorer.platformMode.value);
-      if (miniAppModalOpen.value && miniAppLaunchContext.value?.tab) {
-        params.set('bridge', miniAppLaunchContext.value.tab);
-        if (miniAppLaunchContext.value.miniAppId) {
-          params.set('app', miniAppLaunchContext.value.miniAppId);
+    if (miniAppLaunchContext.value?.miniAppId) {
+      params.set('app', miniAppLaunchContext.value.miniAppId);
+    }
+    if (miniAppLaunchContext.value?.componentId) {
+      params.set('component', miniAppLaunchContext.value.componentId);
+    }
+  } else {
+    if (explorer.focusRootId.value) {
+      params.set('focus', explorer.focusRootId.value);
+    }
+    if (explorer.selectedNodeId.value) {
+      params.set('node', explorer.selectedNodeId.value);
+    }
+    if (__ENABLE_TECH_MODE__) {
+      if (availableBranches.length > 1 && explorer.activeBranchId.value) {
+        params.set('branch', explorer.activeBranchId.value);
+      }
+      params.set('mode', explorer.audienceMode.value);
+      if (explorer.audienceMode.value === 'tech') {
+        params.set('platform', explorer.platformMode.value);
+        if (miniAppModalOpen.value && miniAppLaunchContext.value?.tab) {
+          params.set('bridge', miniAppLaunchContext.value.tab);
+          if (miniAppLaunchContext.value.miniAppId) {
+            params.set('app', miniAppLaunchContext.value.miniAppId);
+          }
+        } else if (parityOpen.value) {
+          params.set('view', 'parity');
+        } else if (governanceOpen.value) {
+          params.set('view', 'governance');
+          params.set('gtab', governanceTab.value);
+        } else if (sdkManagerOpen.value) {
+          params.set('view', 'sdk');
+          params.set('tab', sdkManagerTab.value);
+          if (sdkDetailTab.value !== 'overview') {
+            params.set('detail', sdkDetailTab.value);
+          }
+          if (sdkSelectedId.value) {
+            params.set('sdk', sdkSelectedId.value);
+          }
+        } else if (codebaseNavigatorOpen.value) {
+          params.set('view', 'codebase');
         }
-      } else if (parityOpen.value) {
-        params.set('view', 'parity');
-      } else if (governanceOpen.value) {
-        params.set('view', 'governance');
-        params.set('gtab', governanceTab.value);
-      } else if (sdkManagerOpen.value) {
-        params.set('view', 'sdk');
-        params.set('tab', sdkManagerTab.value);
-        if (sdkDetailTab.value !== 'overview') {
-          params.set('detail', sdkDetailTab.value);
-        }
-        if (sdkSelectedId.value) {
-          params.set('sdk', sdkSelectedId.value);
-        }
-      } else if (codebaseNavigatorOpen.value) {
-        params.set('view', 'codebase');
       }
     }
   }
@@ -1200,6 +1352,8 @@ const syncToUrl = () => {
 useKeyboardNavigation({
   explorer,
   isAnyModalOpen: () =>
+    isMiniAppOnlyMode.value ||
+    unlockModalOpen.value ||
     searchOpen.value ||
     parityOpen.value ||
     guideOpen.value ||
@@ -1216,9 +1370,11 @@ useKeyboardNavigation({
     sourcePeekOpen.value ||
     explorer.scenarioDialogOpen.value,
   onToggleSearch: () => {
+    if (isMiniAppOnlyMode.value) return;
     searchOpen.value = !searchOpen.value;
   },
   onOpenGuide: () => {
+    if (isMiniAppOnlyMode.value) return;
     guideOpen.value = true;
   },
 });
@@ -1229,41 +1385,14 @@ const exitZenMode = () => {
 };
 
 onMounted(async () => {
-  if (__ENABLE_TECH_MODE__) {
-    const savedPrefs = loadSavedExplorerPrefs();
-    const initialBranchId = resolveInitialBranchId({
-      allowTechMode: __ENABLE_TECH_MODE__,
-      search: window.location.search,
-      hash: window.location.hash,
-      savedPrefs,
-      availableBranchIds: availableBranches.map((b) => b.id),
-      defaultBranchId,
-    });
-    if (initialBranchId && initialBranchId !== defaultBranchId) {
-      await handleSwitchBranch(initialBranchId, { silent: true, force: true });
-    } else {
-      const { loadDraftPatches } = await import('./core/datasetDraftStore');
-      const saved = loadDraftPatches(explorer.activeBranchId.value);
-      if (saved.length > 0) {
-        await syncDraftOverlay(saved, false);
-      }
-      await loadSdkRegistryForCurrentBranch(explorer.activeBranchId.value);
-      await loadCodebaseRegistryForCurrentBranch(explorer.activeBranchId.value);
-    }
-    if (import.meta.env.DEV) {
-      try {
-        const resp = await fetch('/__vbot-dev/status');
-        if (resp.ok) {
-          const data = (await resp.json()) as { writable?: boolean };
-          localDevWritable.value = Boolean(data.writable);
-        }
-      } catch {
-        localDevWritable.value = false;
-      }
-      void refreshLocalGitStatus();
-    }
+  if (__ENABLE_TECH_MODE__ && !isMiniAppOnlyMode.value) {
+    await hydrateAdminWorkspace();
+    applyInitialState();
+  } else if (isMiniAppOnlyMode.value) {
+    applyMiniAppStandaloneInitialState();
+  } else {
+    applyInitialState();
   }
-  applyInitialState();
   syncToUrl();
 });
 
@@ -1287,7 +1416,7 @@ watch(
   () => {
     if (!hydrated.value) return;
     syncToUrl();
-    if (__ENABLE_TECH_MODE__) {
+    if (__ENABLE_TECH_MODE__ && !isMiniAppOnlyMode.value) {
       saveExplorerPrefs({
         audienceMode: explorer.audienceMode.value,
         platformMode: explorer.platformMode.value,
@@ -1330,6 +1459,7 @@ watch(
 
 <template>
   <div class="flex h-full flex-col overflow-hidden bg-slate-50 dark:bg-[#090d16]">
+    <template v-if="!isMiniAppOnlyMode">
     <TopBar
       v-if="!explorer.zenMode.value"
       :mini-app-studio-open="miniAppModalOpen"
@@ -1342,6 +1472,7 @@ watch(
       :active-branch-id="explorer.activeBranchId.value"
       :branch-loading="branchLoading"
       :local-git-status="localGitStatus"
+      :can-lock-admin="adminGateActive"
       @switch-branch="handleSwitchBranch($event)"
       @compare-branch="handleCompareBranch($event)"
       @highlight-git-dirty="handleHighlightGitDirty()"
@@ -1358,6 +1489,7 @@ watch(
       @close-codebase-navigator="codebaseNavigatorOpen = false"
       @open-governance="openGovernance()"
       @close-governance="governanceOpen = false"
+      @lock-admin="handleLockAdmin()"
     />
 
     <input
@@ -1478,7 +1610,7 @@ watch(
           sdkManagerOpen = false;
           explorer.jumpToNode($event);
         "
-        @open-mini-app-studio="openMiniAppBridge({ tab: 'sandbox' })"
+        @open-mini-app-studio="(tab) => openMiniAppBridge({ tab: tab ?? 'sandbox' })"
         @open-source-peek="openSourcePeek($event)"
       />
       <div
@@ -1595,6 +1727,28 @@ watch(
       v-model:open="sourcePeekOpen"
       :context="sourcePeekContext"
       @open-settings="openSettings()"
+    />
+    </template>
+    <template v-else>
+      <div class="relative flex min-h-0 flex-1 overflow-hidden">
+        <component
+          :is="MiniAppBridgeModal"
+          v-if="MiniAppBridgeModal"
+          :open="true"
+          :standalone-mode="true"
+          :initial-context="miniAppLaunchContext"
+          class="min-h-0 min-w-0 flex-1"
+          @request-unlock="unlockModalOpen = true"
+          @context-change="handleStandaloneContextChange"
+        />
+      </div>
+    </template>
+    <component
+      :is="AdminUnlockModal"
+      v-if="AdminUnlockModal && unlockModalOpen"
+      v-model:open="unlockModalOpen"
+      :expected-hash="adminPasscodeHash"
+      @unlocked="handleAdminUnlocked"
     />
     <ToastHost />
   </div>

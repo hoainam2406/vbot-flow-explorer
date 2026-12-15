@@ -3,6 +3,7 @@
 
 declare const __ENABLE_TECH_MODE__: boolean;
 declare const __BUILD_TARGET__: 'public' | 'internal';
+declare const __ADMIN_PASSCODE_HASH__: string;
 
 declare module 'virtual:flow-dataset' {
   import type { MergedFlowDataset } from './data/schema';
@@ -29,4 +30,9 @@ declare module 'virtual:codebase-registry' {
   export function loadBranchCodebaseRegistry(
     branchId: string,
   ): Promise<CodebaseRegistryFile | null>;
+}
+
+declare module 'virtual:miniapp-ui-catalog' {
+  import type { MiniAppUiCatalogFile } from './data/miniAppUiSchema';
+  export const miniAppUiCatalog: MiniAppUiCatalogFile | null;
 }

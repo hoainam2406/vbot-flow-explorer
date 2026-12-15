@@ -27,6 +27,10 @@ import {
   type CodebaseRegistryFile,
 } from '../src/data/codebaseSchema';
 import { validateSdkRegistry, type SdkRegistryFile } from '../src/data/sdkSchema';
+import {
+  validateMiniAppUiCatalog,
+  type MiniAppUiCatalogFile,
+} from '../src/data/miniAppUiSchema';
 
 const VIRTUAL_ID = 'virtual:flow-dataset';
 const RESOLVED_VIRTUAL_ID = '\0' + VIRTUAL_ID;
@@ -42,6 +46,8 @@ const VIRTUAL_CODEBASE_REGISTRY_ID = 'virtual:codebase-registry';
 const RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID = '\0' + VIRTUAL_CODEBASE_REGISTRY_ID;
 const VIRTUAL_CODEBASE_BRANCH_PREFIX = 'virtual:codebase-registry-branch/';
 const RESOLVED_VIRTUAL_CODEBASE_BRANCH_PREFIX = '\0' + VIRTUAL_CODEBASE_BRANCH_PREFIX;
+const VIRTUAL_MA_UI_CATALOG_ID = 'virtual:miniapp-ui-catalog';
+const RESOLVED_VIRTUAL_MA_UI_CATALOG_ID = '\0' + VIRTUAL_MA_UI_CATALOG_ID;
 const SAFE_BRANCH_ID_RE = /^[a-zA-Z0-9._-]+$/;
 
 export function collectTechOnlyMediaPaths(dataset: MergedFlowDataset): string[] {
@@ -669,6 +675,19 @@ export function loadSdkRegistryForBranch(
   return validated.data;
 }
 
+export function loadMiniAppUiCatalog(rootDir: string): MiniAppUiCatalogFile | null {
+  const targetPath = path.join(rootDir, 'data', 'miniapp-ui-catalog.json');
+  if (!fs.existsSync(targetPath)) {
+    return null;
+  }
+  const raw = JSON.parse(fs.readFileSync(targetPath, 'utf8')) as unknown;
+  const validated = validateMiniAppUiCatalog(raw);
+  if (!validated.ok) {
+    throw new Error(`Mini App UI catalog validation error:\n${validated.errors.join('\n')}`);
+  }
+  return validated.data;
+}
+
 export function saveSdkRegistryToDisk(
   rootDir: string,
   rawRegistry: unknown,
@@ -812,6 +831,7 @@ export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
       RESOLVED_VIRTUAL_BRANCHES_ID,
       RESOLVED_VIRTUAL_SDK_REGISTRY_ID,
       RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID,
+      RESOLVED_VIRTUAL_MA_UI_CATALOG_ID,
     ]) {
       const mod = server.moduleGraph.getModuleById(id);
       if (mod) {
@@ -1119,6 +1139,7 @@ export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
       if (id === VIRTUAL_BRANCHES_ID) return RESOLVED_VIRTUAL_BRANCHES_ID;
       if (id === VIRTUAL_SDK_REGISTRY_ID) return RESOLVED_VIRTUAL_SDK_REGISTRY_ID;
       if (id === VIRTUAL_CODEBASE_REGISTRY_ID) return RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID;
+      if (id === VIRTUAL_MA_UI_CATALOG_ID) return RESOLVED_VIRTUAL_MA_UI_CATALOG_ID;
       if (id.startsWith(VIRTUAL_BRANCH_PREFIX) && buildTarget === 'internal') {
         const branchId = id.slice(VIRTUAL_BRANCH_PREFIX.length);
         if (SAFE_BRANCH_ID_RE.test(branchId)) {
@@ -1139,6 +1160,13 @@ export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
       }
     },
     load(id) {
+      if (id === RESOLVED_VIRTUAL_MA_UI_CATALOG_ID) {
+        if (buildTarget === 'public') {
+          return 'export const miniAppUiCatalog = null;';
+        }
+        const catalog = loadMiniAppUiCatalog(resolvedConfig.root);
+        return `export const miniAppUiCatalog = ${JSON.stringify(catalog)};`;
+      }
       if (id === RESOLVED_VIRTUAL_CODEBASE_REGISTRY_ID) {
         if (buildTarget === 'public') {
           return [
@@ -1294,6 +1322,13 @@ export function flowDataPlugin(buildTarget: 'public' | 'internal'): Plugin {
     closeBundle() {
       if (buildTarget !== 'public') return;
       const outDir = path.resolve(resolvedConfig.root, resolvedConfig.build.outDir);
+      const internalSandboxDir = path.resolve(outDir, 'internal-ma-ui-sandbox');
+      if (
+        internalSandboxDir.startsWith(outDir + path.sep) &&
+        fs.existsSync(internalSandboxDir)
+      ) {
+        fs.rmSync(internalSandboxDir, { recursive: true, force: true });
+      }
       for (const relSrc of techOnlyMedia) {
         const cleanRel = relSrc.replace(/^\/+/, '');
         const targetFile = path.resolve(outDir, cleanRel);

@@ -254,8 +254,8 @@ describe('sdkSchema & validateSdkRegistry', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.warnings).toEqual([]);
-      expect(result.data.sdks).toHaveLength(7);
-      expect(result.data.compatibilityMatrix).toHaveLength(4);
+      expect(result.data.sdks).toHaveLength(8);
+      expect(result.data.compatibilityMatrix).toHaveLength(5);
       const distributions = new Set(result.data.sdks.map((s) => s.distribution));
       expect(distributions.has('cloudflare_tgz')).toBe(true);
       expect(distributions.has('github_raw_maven')).toBe(true);

@@ -10,6 +10,7 @@ import {
   GitCompare,
   HelpCircle,
   Loader2,
+  Lock,
   Moon,
   Network,
   Package,
@@ -36,6 +37,7 @@ const props = defineProps<{
   activeBranchId?: string;
   branchLoading?: boolean;
   localGitStatus?: LocalGitStatusResult | null;
+  canLockAdmin?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -55,6 +57,7 @@ const emit = defineEmits<{
   switchBranch: [branchId: string];
   compareBranch: [branchId: string];
   highlightGitDirty: [];
+  lockAdmin: [];
 }>();
 
 const explorer = inject(FLOW_EXPLORER_KEY);
@@ -641,6 +644,17 @@ const onToggleTheme = () => {
         @click="emit('openSettings')"
       >
         <Settings class="h-4 w-4" />
+      </button>
+
+      <button
+        v-if="enableTechMode && props.canLockAdmin"
+        type="button"
+        title="Khóa chế độ quản lý (chỉ hiện Mini App Studio)"
+        aria-label="Khóa chế độ quản lý"
+        class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 dark:border-slate-700/80 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-amber-500/40 dark:hover:bg-amber-500/15 dark:hover:text-amber-300"
+        @click="emit('lockAdmin')"
+      >
+        <Lock class="h-4 w-4" />
       </button>
 
       <button

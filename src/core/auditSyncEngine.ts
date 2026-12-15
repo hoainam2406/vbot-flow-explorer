@@ -116,6 +116,10 @@ export const PUBLIC_LEAK_FORBIDDEN_TOKENS: readonly string[] = [
   '__vbot-dev/save-codebase',
   '__vbot-dev/codebase/scan',
   'virtual:codebase-registry',
+  '@vbotma/ui',
+  'MiniAppUiKitPanel',
+  'internal-ma-ui-sandbox',
+  'virtual:miniapp-ui-catalog',
 ];
 
 function collectAllNodesWithBranch(

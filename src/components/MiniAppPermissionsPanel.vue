@@ -48,6 +48,7 @@ import type { PlatformViewMode } from '../data/schema';
 const props = defineProps<{
   platformMode: PlatformViewMode;
   initialAppFilter?: string;
+  hideCanvasLinks?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -600,7 +601,7 @@ const focusAppInMatrix = (appId: string) => {
                 {{ copiedKey === `sdk-${row.app.id}` ? 'Đã copy SDK' : 'Copy SDK' }}
               </button>
               <button
-                v-if="row.app.relatedNodeId"
+                v-if="row.app.relatedNodeId && !props.hideCanvasLinks"
                 type="button"
                 class="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 @click="emit('jumpNode', row.app.relatedNodeId)"

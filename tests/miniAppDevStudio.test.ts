@@ -373,7 +373,7 @@ describe('miniAppSandboxEngine', () => {
 });
 
 describe('miniAppStudioGuide', () => {
-  it('defines 6 spotlight tour steps, 6 tab guide entries, and 4 workflow steps', () => {
+  it('defines 6 spotlight tour steps, 7 tab guide entries, and 4 workflow steps', () => {
     expect(STUDIO_TOUR_STEPS).toHaveLength(6);
     expect(STUDIO_TOUR_STEPS.map((s) => s.stepNumber)).toEqual([1, 2, 3, 4, 5, 6]);
     const ids = new Set(STUDIO_TOUR_STEPS.map((s) => s.id));
@@ -382,11 +382,12 @@ describe('miniAppStudioGuide', () => {
       expect(step.targetSelector).toMatch(/^\[data-studio-tour=".+"\]$/);
     }
 
-    expect(BRIDGE_MODAL_TABS_GUIDE).toHaveLength(6);
+    expect(BRIDGE_MODAL_TABS_GUIDE).toHaveLength(7);
     expect(BRIDGE_MODAL_TABS_GUIDE.map((t) => t.tab)).toEqual([
       'sandbox',
       'simulator',
       'protocol',
+      'ui-kit',
       'catalog',
       'permissions',
       'parity',

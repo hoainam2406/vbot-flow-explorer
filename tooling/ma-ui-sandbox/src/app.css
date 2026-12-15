@@ -1,0 +1,9 @@
+@import "$vb-ma-ui-css";
+@source "../../../../vb-ma-ui/src/lib";
+@source "./";
+
+html,
+body,
+#app {
+  min-height: 100%;
+}

@@ -14,6 +14,7 @@
     "audit:sync": "tsx scripts/audit-sync.ts",
     "audit:codebase": "tsx scripts/audit-codebase.ts",
     "sync:miniapps": "tsx scripts/sync-miniapps.ts",
+    "sync:ma-ui": "tsx scripts/sync-ma-ui.ts",
     "check:public-leak": "tsx scripts/check-public-leak.ts",
     "media:optimize": "tsx scripts/media-optimize.ts",
     "typecheck": "vue-tsc --noEmit"
