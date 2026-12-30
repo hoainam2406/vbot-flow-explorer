@@ -81,13 +81,51 @@ export const CodebaseSymbolSchema = z
   })
   .strict();
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally rejects ASCII control chars in codebase relative paths
+const ASCII_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+const PERCENT_ENCODED_RE = /%[0-9a-f]{2}/i;
+const SENSITIVE_EXT_RE = /\.(pem|p12|keystore|jks)$/i;
+
+export function isSafeCodebaseRelativePath(raw: string): boolean {
+  if (typeof raw !== 'string') return false;
+  if (ASCII_CONTROL_CHAR_RE.test(raw)) return false;
+  if (raw.includes('\\') || raw.includes(':')) return false;
+  if (PERCENT_ENCODED_RE.test(raw)) return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return false;
+  if (SENSITIVE_EXT_RE.test(trimmed)) return false;
+  const parts = trimmed.split('/');
+  for (const part of parts) {
+    const partTrimmed = part.trim();
+    const partLower = partTrimmed.toLowerCase();
+    if (
+      part === '' ||
+      partTrimmed === '.' ||
+      partTrimmed === '..' ||
+      partLower === '.git' ||
+      partLower === '.env' ||
+      partLower.startsWith('.env.')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const CodebaseFileEntrySchema = z
   .object({
     id: z
       .string()
       .regex(SAFE_CODEBASE_ID_RE, 'File id chỉ gồm chữ thường, số và ký tự ., _, -'),
     platform: CodebasePlatformSchema,
-    path: z.string().trim().min(1, 'Đường dẫn file không được để trống'),
+    path: z
+      .string()
+      .refine(
+        isSafeCodebaseRelativePath,
+        'Đường dẫn file codebase không hợp lệ hoặc chứa ký tự không an toàn',
+      )
+      .transform((val) => val.trim()),
     layerId: z.string().trim().min(1, 'layerId không được để trống'),
     domain: CodebaseDomainSchema,
     criticality: CodebaseCriticalitySchema,

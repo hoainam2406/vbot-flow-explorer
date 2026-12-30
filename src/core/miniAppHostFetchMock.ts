@@ -142,9 +142,36 @@ export function saveHostFetchMockRules(
   return normalized;
 }
 
-function wildcardToRegExp(pattern: string): RegExp {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-  return new RegExp(`^${escaped}$`, 'i');
+export function matchWildcardPattern(pattern: string, target: string): boolean {
+  const p = pattern.toLowerCase();
+  const t = target.toLowerCase();
+  let pi = 0;
+  let ti = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+
+  while (ti < t.length) {
+    if (pi < p.length && p[pi] === '*') {
+      while (pi < p.length && p[pi] === '*') pi += 1;
+      starIdx = pi;
+      matchIdx = ti;
+    } else if (pi < p.length && p[pi] === t[ti]) {
+      pi += 1;
+      ti += 1;
+    } else if (starIdx !== -1) {
+      pi = starIdx;
+      matchIdx += 1;
+      ti = matchIdx;
+    } else {
+      return false;
+    }
+  }
+
+  while (pi < p.length && p[pi] === '*') {
+    pi += 1;
+  }
+
+  return pi === p.length;
 }
 
 export function matchHostFetchMockRule(
@@ -163,7 +190,7 @@ export function matchHostFetchMockRule(
     const pattern = rule.urlPattern.trim();
     if (!pattern) continue;
     if (pattern.includes('*')) {
-      if (wildcardToRegExp(pattern).test(cleanUrl)) {
+      if (matchWildcardPattern(pattern, cleanUrl)) {
         return rule;
       }
     } else if (cleanUrl.toLowerCase().includes(pattern.toLowerCase())) {

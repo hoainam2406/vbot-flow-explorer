@@ -1,6 +1,33 @@
 // src/core/vbotWorkClient.ts
+import type {
+  VbotWorkBoardColumn,
+  VbotWorkMemberCatalogItem,
+  VbotWorkProjectCatalogItem,
+} from './vbotWorkCatalog';
 import type { VbotWorkPriority } from './vbotWorkTemplates';
 import { isSafeExternalUrl } from './workspaceSettings';
+
+export interface VbotWorkMeta {
+  ok: true;
+  source: 'live' | 'fallback';
+  configured: boolean;
+  workspaceId: string;
+  defaultProjectId: string;
+  defaultAssigneeId: string;
+  projects: VbotWorkProjectCatalogItem[];
+  members: VbotWorkMemberCatalogItem[];
+}
+
+export interface SyncedVbotWorkTaskResult {
+  id: string;
+  ok: boolean;
+  status?: string;
+  boardStatus?: VbotWorkBoardColumn;
+  priority?: string;
+  title?: string;
+  key?: string;
+  error?: string;
+}
 
 export interface VbotWorkDevStatus {
   available: boolean;
@@ -43,6 +70,7 @@ export function loadCreatedVbotWorkTasks(): Record<string, CreatedVbotWorkTask> 
 
     const clean: Record<string, CreatedVbotWorkTask> = {};
     for (const [k, v] of Object.entries(parsed)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       if (
         v &&
         typeof v.id === 'string' &&
@@ -76,7 +104,11 @@ export function saveCreatedVbotWorkTask(
   const current = loadCreatedVbotWorkTasks();
   const next = { ...current, [itemKey]: task };
   if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.setItem(CREATED_TASKS_STORAGE_KEY, JSON.stringify(next));
+    try {
+      window.localStorage.setItem(CREATED_TASKS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota or private mode errors.
+    }
   }
   return next;
 }
@@ -109,12 +141,83 @@ export async function probeVbotWorkDevStatus(): Promise<VbotWorkDevStatus> {
   }
 }
 
+export async function fetchVbotWorkMeta(): Promise<
+  { ok: true; meta: VbotWorkMeta } | { ok: false; error: string }
+> {
+  if (!__ENABLE_TECH_MODE__ || !import.meta.env.DEV || typeof fetch === 'undefined') {
+    return {
+      ok: false,
+      error: 'Chỉ hỗ trợ tải danh sách project/member VBot Work khi chạy server local (pnpm dev).',
+    };
+  }
+  try {
+    const resp = await fetch('/__vbot-dev/vbot-work/meta');
+    const data = (await resp.json()) as Partial<VbotWorkMeta> & { error?: string };
+    if (!resp.ok || !data.ok || !Array.isArray(data.projects) || !Array.isArray(data.members)) {
+      return {
+        ok: false,
+        error: data.error || `Không thể tải danh mục VBot Work (HTTP ${resp.status}).`,
+      };
+    }
+    return {
+      ok: true,
+      meta: data as VbotWorkMeta,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không thể kết nối local proxy VBot Work.',
+    };
+  }
+}
+
+export async function syncVbotWorkTasksApi(
+  taskIds: string[],
+): Promise<
+  { ok: true; results: SyncedVbotWorkTaskResult[] } | { ok: false; error: string; notConfigured?: boolean }
+> {
+  if (!__ENABLE_TECH_MODE__ || !import.meta.env.DEV || typeof fetch === 'undefined') {
+    return {
+      ok: false,
+      error: 'Chỉ hỗ trợ đồng bộ task khi chạy server local (pnpm dev).',
+    };
+  }
+  try {
+    const resp = await fetch('/__vbot-dev/vbot-work/sync-tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ taskIds }),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      error?: string;
+      results?: SyncedVbotWorkTaskResult[];
+    };
+    if (!resp.ok || !data.ok || !Array.isArray(data.results)) {
+      return {
+        ok: false,
+        error: data.error || `Không thể đồng bộ task (HTTP ${resp.status}).`,
+        notConfigured: resp.status === 503,
+      };
+    }
+    return { ok: true, results: data.results };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không thể kết nối local proxy đồng bộ task.',
+    };
+  }
+}
+
 export async function createVbotWorkTaskApi(payload: {
   title: string;
   description: string;
   priority: VbotWorkPriority;
+  projectId?: string;
+  assigneeId?: string;
+  labelIds?: string[];
 }): Promise<{ ok: true; task: CreatedVbotWorkTask } | { ok: false; error: string; notConfigured?: boolean }> {
-  if (!__ENABLE_TECH_MODE__ || !import.meta.env.DEV) {
+  if (!__ENABLE_TECH_MODE__ || !import.meta.env.DEV || typeof fetch === 'undefined') {
     return {
       ok: false,
       error: 'Chỉ hỗ trợ tạo task trực tiếp khi chạy server local (pnpm dev).',
@@ -130,6 +233,9 @@ export async function createVbotWorkTaskApi(payload: {
         description: payload.description,
         priority: payload.priority,
         status: 'to-do',
+        ...(payload.projectId ? { projectId: payload.projectId } : {}),
+        ...(payload.assigneeId ? { assigneeId: payload.assigneeId } : {}),
+        ...(payload.labelIds?.length ? { labelIds: payload.labelIds } : {}),
       }),
     });
 

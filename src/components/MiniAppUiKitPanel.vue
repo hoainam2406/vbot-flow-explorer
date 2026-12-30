@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Check, Copy, Info, Package, Search } from 'lucide-vue-next';
+import { Check, Copy, Info, Package, Ruler, Search } from 'lucide-vue-next';
 import { miniAppUiCatalog } from 'virtual:miniapp-ui-catalog';
 import { useToast } from '../composables/useToast';
 import { copyTextToClipboard } from '../core/downloadHelper';
@@ -18,6 +18,7 @@ import type {
   MiniAppUiComponentEntry,
   MiniAppUiOrigin,
 } from '../data/miniAppUiSchema';
+import MiniAppUiGuidelinesPanel from './MiniAppUiGuidelinesPanel.vue';
 import MiniAppUiPreviewStage, { type MiniAppUiEventLogEntry } from './MiniAppUiPreviewStage.vue';
 import MiniAppUiPropsInspector from './MiniAppUiPropsInspector.vue';
 
@@ -25,9 +26,14 @@ const props = defineProps<{
   initialComponentId?: string;
 }>();
 
+const emit = defineEmits<{
+  selectComponent: [componentId: string];
+}>();
+
 const { pushToast } = useToast();
 
 const catalog = miniAppUiCatalog as MiniAppUiCatalogFile | null;
+const activeSubTab = ref<'components' | 'guidelines'>('components');
 const searchQuery = ref('');
 const originFilter = ref<'all' | MiniAppUiOrigin>('all');
 const showSetupBox = ref(false);
@@ -41,10 +47,17 @@ const selectedId = ref<string>(
     : catalog?.components[0]?.id ?? 'header',
 );
 
+const selectComponent = (id: string) => {
+  selectedId.value = id;
+  if (id) {
+    emit('selectComponent', id);
+  }
+};
+
 watch(
   () => props.initialComponentId,
   (nextId) => {
-    if (nextId && catalog?.components.some((c) => c.id === nextId)) {
+    if (nextId && nextId !== selectedId.value && catalog?.components.some((c) => c.id === nextId)) {
       selectedId.value = nextId;
     }
   },
@@ -183,8 +196,49 @@ const ORIGIN_ACTIVE_FILTER_CLS: Record<'all' | MiniAppUiOrigin, string> = {
 
   <div
     v-else
-    class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[220px_368px_minmax(0,1fr)] lg:overflow-hidden 2xl:grid-cols-[240px_404px_minmax(0,1fr)]"
+    class="flex min-h-0 flex-1 flex-col overflow-hidden"
   >
+    <!-- Compact Sub-tab Bar: Components Playground vs UI Guidelines -->
+    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 dark:border-slate-800 dark:bg-slate-900/70">
+      <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition"
+          :class="
+            activeSubTab === 'components'
+              ? 'bg-cyan-600 text-white'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+          "
+          @click="activeSubTab = 'components'"
+        >
+          <Package class="h-3.5 w-3.5" />
+          Components ({{ catalog.components.length }})
+        </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition"
+          :class="
+            activeSubTab === 'guidelines'
+              ? 'bg-cyan-600 text-white'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+          "
+          @click="activeSubTab = 'guidelines'"
+        >
+          <Ruler class="h-3.5 w-3.5" />
+          Quy chuẩn UI (Design System)
+        </button>
+      </div>
+      <span class="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+        {{ catalog.packageName }} v{{ catalog.version }} · Lưới 4px · Radius 10px
+      </span>
+    </div>
+
+    <MiniAppUiGuidelinesPanel v-if="activeSubTab === 'guidelines'" />
+
+    <div
+      v-else
+      class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[220px_368px_minmax(0,1fr)] lg:overflow-hidden 2xl:grid-cols-[240px_404px_minmax(0,1fr)]"
+    >
     <!-- Column 1: Component Catalog Sidebar -->
     <aside class="flex min-h-0 flex-col border-b border-slate-200 bg-slate-50/70 lg:border-r lg:border-b-0 dark:border-slate-800 dark:bg-slate-900/40">
       <div class="space-y-2.5 border-b border-slate-200 p-3 dark:border-slate-800">
@@ -222,7 +276,7 @@ const ORIGIN_ACTIVE_FILTER_CLS: Record<'all' | MiniAppUiOrigin, string> = {
             :class="
               originFilter === opt.id
                 ? ORIGIN_ACTIVE_FILTER_CLS[opt.id]
-                : 'bg-white text-slate-600 hover:bg-slate-200/70 dark:bg-slate-800 dark:text-slate-300'
+                : 'bg-white text-slate-600 hover:bg-slate-200/70 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white'
             "
             @click="originFilter = opt.id"
           >
@@ -253,7 +307,7 @@ const ORIGIN_ACTIVE_FILTER_CLS: Record<'all' | MiniAppUiOrigin, string> = {
                 ? 'bg-cyan-50 font-semibold text-cyan-900 ring-1 ring-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-200 dark:ring-cyan-500/35'
                 : 'text-slate-700 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800/70'
             "
-            @click="selectedId = item.id"
+            @click="selectComponent(item.id)"
           >
             <span class="truncate">{{ item.name }}</span>
             <span
@@ -309,7 +363,7 @@ const ORIGIN_ACTIVE_FILTER_CLS: Record<'all' | MiniAppUiOrigin, string> = {
 
           <button
             type="button"
-            class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white"
             @click="showSetupBox = !showSetupBox"
           >
             <Info class="h-3.5 w-3.5 text-cyan-600" />
@@ -367,5 +421,6 @@ const ORIGIN_ACTIVE_FILTER_CLS: Record<'all' | MiniAppUiOrigin, string> = {
         @clear-events="handleClearEvents"
       />
     </section>
+    </div>
   </div>
 </template>

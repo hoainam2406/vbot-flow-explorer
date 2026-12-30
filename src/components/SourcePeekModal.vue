@@ -113,26 +113,42 @@ const loadSide = async (side: 'ios' | 'android', codeRef: string) => {
     includeGitDiff: true,
   });
   if (!res.ok) {
+    const friendlyError =
+      res.error.includes('300') || res.error.includes('giới hạn')
+        ? `${res.error} (Source Peek giới hạn tối đa 300 KB / 4000 dòng — hãy mở file trực tiếp trong IDE.)`
+        : res.error;
     panel.value = {
       ...createEmptyPanel(),
-      error: res.error,
+      error: friendlyError,
     };
     return;
   }
+  const explicitLine =
+    side === 'ios' ? props.context?.iosLine : props.context?.androidLine;
+  const validExplicitLine =
+    typeof explicitLine === 'number' &&
+    Number.isInteger(explicitLine) &&
+    explicitLine > 0 &&
+    explicitLine <= res.data.totalLines
+      ? explicitLine
+      : null;
   const hasMatches = res.data.matchedLines.length > 0;
+  const targetLine = validExplicitLine ?? res.data.primaryLine;
   const primaryIdx =
-    hasMatches && res.data.primaryLine
-      ? Math.max(0, res.data.matchedLines.indexOf(res.data.primaryLine))
+    hasMatches && targetLine
+      ? Math.max(0, res.data.matchedLines.indexOf(targetLine))
       : 0;
   panel.value = {
     loading: false,
     error: null,
-    result: res.data,
+    result: validExplicitLine
+      ? { ...res.data, primaryLine: validExplicitLine }
+      : res.data,
     tab: panel.value.tab === 'diff' && res.data.gitDiff ? 'diff' : 'source',
     activeMatchIdx: primaryIdx,
   };
-  if (res.data.primaryLine) {
-    await scrollToMatchedLine(side, res.data.primaryLine);
+  if (targetLine) {
+    await scrollToMatchedLine(side, targetLine);
   }
 };
 

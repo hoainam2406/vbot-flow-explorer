@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, ref } from 'vue';
 import {
   AlertTriangle,
   Check,
@@ -19,14 +19,65 @@ import {
 import { copyTextToClipboard } from '../core/downloadHelper';
 import { findNodeById } from '../core/graphEngine';
 import {
+  resolveHostApiLifecycleStatus,
+  type HostApiCleanupDiffReport,
+} from '../core/hostApiEngine';
+import {
   extractCodeRefsByPlatform,
   type SourcePeekLaunchContext,
 } from '../core/sourcePeekClient';
+import type { VbotWorkTaskDraft } from '../core/vbotWorkTemplates';
+import type { HostApiRegistryFile } from '../data/hostApiSchema';
+import type { FlowBranchInfo } from '../data/schema';
+
+const HostApiLifecyclePanel = defineAsyncComponent(
+  () => import('./HostApiLifecyclePanel.vue'),
+);
+const RealtimeEventsPanel = defineAsyncComponent(
+  () => import('./RealtimeEventsPanel.vue'),
+);
+
+const props = defineProps<{
+  availableBranches?: FlowBranchInfo[];
+  hostApiRegistry?: HostApiRegistryFile | null;
+  activeBranchId?: string;
+  hostApiHasDraft?: boolean;
+  hostApiHasUnsavedScan?: boolean;
+  hostApiCanUndo?: boolean;
+  hostApiSaving?: boolean;
+  hostApiScanning?: boolean;
+  localDevWritable?: boolean;
+  hostApiCapabilities?: { scan: boolean; save: boolean };
+  hostApiReappearedIds?: string[];
+  hostApiMassVanishWarning?: string | null;
+  hostApiCleanupDiff?: HostApiCleanupDiffReport | null;
+  hostApiDiffing?: boolean;
+  vbotWorkFallbackUrl?: string;
+}>();
 
 const emit = defineEmits<{
   jumpToNode: [nodeId: string];
   openSourcePeek: [context: SourcePeekLaunchContext];
+  'update:hostApiRegistry': [registry: HostApiRegistryFile];
+  undoHostApiDraft: [];
+  discardHostApiDraft: [];
+  saveHostApiLocal: [];
+  scanHostApis: [params: { mode: 'git_ref' | 'working_tree'; iosRef?: string; androidRef?: string }];
+  diffWorkingTree: [];
+  clearCleanupDiff: [];
+  createTaskDraft: [draft: VbotWorkTaskDraft];
 }>();
+
+const subTab = ref<'flow' | 'host-api' | 'realtime'>('flow');
+const cleanupAttentionCount = computed(() => {
+  const entries = props.hostApiRegistry?.entries ?? [];
+  let count = 0;
+  for (const e of entries) {
+    const st = resolveHostApiLifecycleStatus(e);
+    if (st === 'unused' || st === 'commented_out') count += 1;
+  }
+  return count;
+});
 
 const explorer = inject(FLOW_EXPLORER_KEY);
 if (!explorer) {
@@ -114,7 +165,94 @@ const openSourceForEntry = (entry: ApiAtlasEntry, nodeId: string) => {
 </script>
 
 <template>
-  <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
+    <div class="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-100/80 px-5 py-2 dark:border-slate-800 dark:bg-slate-900/70">
+      <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
+        <button
+          type="button"
+          data-testid="atlas-tab-flow"
+          class="rounded-md px-3 py-1.5 text-xs font-semibold transition"
+          :class="
+            subTab === 'flow'
+              ? 'bg-indigo-600 text-white shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          "
+          @click="subTab = 'flow'"
+        >
+          Flow Atlas ({{ atlas.totalEntries }})
+        </button>
+        <button
+          type="button"
+          data-testid="atlas-tab-host-api"
+          class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition"
+          :class="
+            subTab === 'host-api'
+              ? 'bg-indigo-600 text-white shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          "
+          @click="subTab = 'host-api'"
+        >
+          <span>Host API Lifecycle</span>
+          <span
+            v-if="cleanupAttentionCount > 0"
+            class="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
+          >
+            {{ cleanupAttentionCount }}
+          </span>
+        </button>
+        <button
+          type="button"
+          data-testid="atlas-tab-realtime"
+          class="rounded-md px-3 py-1.5 text-xs font-semibold transition"
+          :class="
+            subTab === 'realtime'
+              ? 'bg-indigo-600 text-white shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+          "
+          @click="subTab = 'realtime'"
+        >
+          Realtime &amp; Push
+        </button>
+      </div>
+    </div>
+
+    <RealtimeEventsPanel
+      v-if="subTab === 'realtime'"
+      :active-branch-id="props.activeBranchId ?? 'Nam-dev'"
+      @open-source-peek="emit('openSourcePeek', $event)"
+    />
+
+    <HostApiLifecyclePanel
+      v-else-if="subTab === 'host-api'"
+      :available-branches="props.availableBranches ?? []"
+      :registry="props.hostApiRegistry ?? null"
+      :active-branch-id="props.activeBranchId ?? ''"
+      :has-draft="props.hostApiHasDraft ?? false"
+      :has-unsaved-scan="props.hostApiHasUnsavedScan ?? false"
+      :can-undo="props.hostApiCanUndo ?? false"
+      :saving="props.hostApiSaving ?? false"
+      :scanning="props.hostApiScanning ?? false"
+      :local-dev-writable="props.localDevWritable ?? false"
+      :can-scan="props.hostApiCapabilities?.scan ?? false"
+      :can-save="props.hostApiCapabilities?.save ?? false"
+      :vbot-work-fallback-url="props.vbotWorkFallbackUrl"
+      :reappeared-ids="props.hostApiReappearedIds ?? []"
+      :mass-vanish-warning="props.hostApiMassVanishWarning ?? null"
+      :cleanup-diff="props.hostApiCleanupDiff ?? null"
+      :diffing="props.hostApiDiffing ?? false"
+      @update-registry="emit('update:hostApiRegistry', $event)"
+      @undo-draft="emit('undoHostApiDraft')"
+      @discard-draft="emit('discardHostApiDraft')"
+      @save-local="emit('saveHostApiLocal')"
+      @scan="emit('scanHostApis', $event)"
+      @diff-working-tree="emit('diffWorkingTree')"
+      @clear-cleanup-diff="emit('clearCleanupDiff')"
+      @create-task-draft="emit('createTaskDraft', $event)"
+      @open-source-peek="emit('openSourcePeek', $event)"
+      @jump-to-node="emit('jumpToNode', $event)"
+    />
+
+    <div v-else class="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-xs">
     <div class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/80">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -128,7 +266,7 @@ const openSourceForEntry = (entry: ApiAtlasEntry, nodeId: string) => {
 
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           @click="copyAtlasMarkdown"
         >
           <Check v-if="copiedMd" class="h-3.5 w-3.5 text-emerald-500" />
@@ -256,5 +394,6 @@ const openSourceForEntry = (entry: ApiAtlasEntry, nodeId: string) => {
         </div>
       </li>
     </ul>
+    </div>
   </div>
 </template>

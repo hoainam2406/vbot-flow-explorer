@@ -20,8 +20,8 @@ describe('miniAppWireSession', () => {
       safeField: 'hello',
     }) as Record<string, unknown>;
 
-    expect(redacted.token).toBe('vbt_***demo');
-    expect((redacted.nested as Record<string, unknown>).Authorization).toBe('Bear***9999');
+    expect(redacted.token).toBe('[REDACTED]');
+    expect((redacted.nested as Record<string, unknown>).Authorization).toBe('[REDACTED]');
     expect(redacted.safeField).toBe('hello');
   });
 

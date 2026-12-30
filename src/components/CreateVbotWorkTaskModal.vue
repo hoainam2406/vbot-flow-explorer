@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import {
   AlertCircle,
   Check,
@@ -12,10 +12,21 @@ import {
   UserCheck,
   X,
 } from 'lucide-vue-next';
+import { FLOW_EXPLORER_KEY } from '../composables/useFlowExplorer';
 import { useToast } from '../composables/useToast';
+import { upsertWorkboardTask, type WorkboardPriority } from '../core/devWorkboardStore';
 import { copyTextToClipboard } from '../core/downloadHelper';
 import {
+  VPMEDIA_DEFAULT_ASSIGNEE_ID,
+  VPMEDIA_DEFAULT_PROJECT_ID,
+  VPMEDIA_MEMBERS,
+  VPMEDIA_PROJECTS,
+  type VbotWorkMemberCatalogItem,
+  type VbotWorkProjectCatalogItem,
+} from '../core/vbotWorkCatalog';
+import {
   createVbotWorkTaskApi,
+  fetchVbotWorkMeta,
   probeVbotWorkDevStatus,
   saveCreatedVbotWorkTask,
   type CreatedVbotWorkTask,
@@ -36,10 +47,16 @@ const emit = defineEmits<{
 }>();
 
 const { pushToast } = useToast();
+const explorer = inject(FLOW_EXPLORER_KEY, null);
 
 const title = ref('');
 const description = ref('');
 const priority = ref<VbotWorkPriority>('medium');
+const projects = ref<VbotWorkProjectCatalogItem[]>([...VPMEDIA_PROJECTS]);
+const members = ref<VbotWorkMemberCatalogItem[]>([...VPMEDIA_MEMBERS]);
+const selectedProjectId = ref(VPMEDIA_DEFAULT_PROJECT_ID);
+const selectedAssigneeId = ref(VPMEDIA_DEFAULT_ASSIGNEE_ID);
+const addToWorkboard = ref(true);
 const loadingStatus = ref(false);
 const submitting = ref(false);
 const copiedMd = ref(false);
@@ -76,29 +93,72 @@ const onKeyDown = (event: KeyboardEvent) => {
 };
 
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
+let openSeq = 0;
+
+const mapPriorityToWorkboard = (value: VbotWorkPriority): WorkboardPriority => {
+  if (value === 'urgent' || value === 'high') return 'high';
+  if (value === 'low' || value === 'no-priority') return 'low';
+  return 'medium';
+};
 
 watch(
   () => [props.open, props.draft] as const,
   async ([isOpen, nextDraft]) => {
+    const seq = ++openSeq;
     if (isOpen && nextDraft) {
       title.value = nextDraft.title;
       description.value = nextDraft.description;
       priority.value = nextDraft.priority;
+      projects.value = [...VPMEDIA_PROJECTS];
+      members.value = [...VPMEDIA_MEMBERS];
+      selectedProjectId.value = VPMEDIA_DEFAULT_PROJECT_ID;
+      selectedAssigneeId.value = VPMEDIA_DEFAULT_ASSIGNEE_ID;
+      addToWorkboard.value = true;
       errorMsg.value = null;
       createdTask.value = null;
       copiedMd.value = false;
+      submitting.value = false;
       window.addEventListener('keydown', onKeyDown, true);
 
       loadingStatus.value = true;
-      devStatus.value = await probeVbotWorkDevStatus();
+      const [statusRes, metaRes] = await Promise.all([
+        probeVbotWorkDevStatus(),
+        fetchVbotWorkMeta(),
+      ]);
+      if (seq !== openSeq || !props.open) return;
+
+      devStatus.value = statusRes;
+      if (metaRes.ok) {
+        if (metaRes.meta.projects.length > 0) {
+          projects.value = metaRes.meta.projects;
+        }
+        if (metaRes.meta.members.length > 0) {
+          members.value = metaRes.meta.members;
+        }
+        const preferredProject =
+          metaRes.meta.defaultProjectId &&
+          projects.value.some((p) => p.id === metaRes.meta.defaultProjectId)
+            ? metaRes.meta.defaultProjectId
+            : (projects.value[0]?.id ?? VPMEDIA_DEFAULT_PROJECT_ID);
+        const preferredAssignee =
+          metaRes.meta.defaultAssigneeId &&
+          members.value.some((m) => m.id === metaRes.meta.defaultAssigneeId)
+            ? metaRes.meta.defaultAssigneeId
+            : (members.value[0]?.id ?? VPMEDIA_DEFAULT_ASSIGNEE_ID);
+        selectedProjectId.value = preferredProject;
+        selectedAssigneeId.value = preferredAssignee;
+      }
       loadingStatus.value = false;
     } else if (!isOpen) {
+      loadingStatus.value = false;
+      submitting.value = false;
       window.removeEventListener('keydown', onKeyDown, true);
     }
   },
 );
 
 onBeforeUnmount(() => {
+  openSeq += 1;
   window.removeEventListener('keydown', onKeyDown, true);
   if (copyTimer) clearTimeout(copyTimer);
 });
@@ -129,18 +189,27 @@ const handleSubmit = async () => {
     return;
   }
 
+  const currentDraft = props.draft;
+  const seq = openSeq;
+  const projectId = selectedProjectId.value || VPMEDIA_DEFAULT_PROJECT_ID;
+  const assigneeId = selectedAssigneeId.value || VPMEDIA_DEFAULT_ASSIGNEE_ID;
+  const currentPriority = priority.value;
+  const shouldAddToWorkboard = addToWorkboard.value;
+
   submitting.value = true;
   errorMsg.value = null;
 
   const res = await createVbotWorkTaskApi({
     title: cleanTitle,
     description: description.value,
-    priority: priority.value,
+    priority: currentPriority,
+    projectId,
+    assigneeId,
   });
 
-  submitting.value = false;
-
   if (!res.ok) {
+    if (seq !== openSeq || !props.open) return;
+    submitting.value = false;
     errorMsg.value = res.error;
     if (res.notConfigured) {
       devStatus.value = { ...devStatus.value, configured: false };
@@ -148,10 +217,26 @@ const handleSubmit = async () => {
     return;
   }
 
-  saveCreatedVbotWorkTask(props.draft.itemKey, res.task);
-  createdTask.value = res.task;
-  emit('created', { itemKey: props.draft.itemKey, task: res.task });
+  saveCreatedVbotWorkTask(currentDraft.itemKey, res.task);
+  if (shouldAddToWorkboard) {
+    const nextWb = upsertWorkboardTask({
+      title: res.task.title,
+      key: res.task.key,
+      url: res.task.url,
+      status: 'todo',
+      platform: 'both',
+      priority: mapPriorityToWorkboard(currentPriority),
+      ...(res.task.id ? { remoteTaskId: res.task.id } : {}),
+      ...(projectId ? { projectId } : {}),
+    });
+    explorer?.setWorkboardTasks(nextWb.tasks);
+  }
+  emit('created', { itemKey: currentDraft.itemKey, task: res.task });
   pushToast(`Đã tạo Task ${res.task.key} lên VBot Work`, 'success');
+
+  if (seq !== openSeq || !props.open) return;
+  submitting.value = false;
+  createdTask.value = res.task;
 };
 </script>
 
@@ -160,7 +245,7 @@ const handleSubmit = async () => {
     <Transition name="vbot-modal">
       <div
         v-if="props.open && props.draft"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs dark:bg-black/70"
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs dark:bg-black/70"
         @click.self="close"
       >
         <div
@@ -180,7 +265,7 @@ const handleSubmit = async () => {
                   Tạo Task lên VBot Work
                 </h2>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                  Điền sẵn phân tích từ VBot Flow Explorer — gán trực tiếp theo cấu hình mặc định.
+                  Điền sẵn phân tích từ VBot Flow Explorer — chọn dự án và người phụ trách trước khi gửi.
                 </p>
               </div>
             </div>
@@ -197,22 +282,36 @@ const handleSubmit = async () => {
 
           <!-- Body -->
           <div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            <!-- Fixed Project & Assignee Bar -->
-            <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
-              <span class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                <UserCheck class="h-3.5 w-3.5 text-indigo-600 dark:text-cyan-400" />
-                Dự án mặc định:
-                <strong class="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[11px] text-indigo-800 dark:bg-cyan-500/20 dark:text-cyan-200">
-                  {{ devStatus.projectName }} ({{ devStatus.projectSlug }})
-                </strong>
-              </span>
-              <span class="text-slate-300 dark:text-slate-700">·</span>
-              <span class="text-slate-600 dark:text-slate-300">
-                Phụ trách:
-                <strong class="text-slate-900 dark:text-white">{{ devStatus.assigneeName }}</strong>
-              </span>
-              <span class="text-slate-300 dark:text-slate-700">·</span>
-              <span class="text-slate-500 dark:text-slate-400">Trạng thái: <strong>To Do</strong></span>
+            <!-- Project & Assignee Selectors -->
+            <div class="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-2.5 text-xs sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900/70">
+              <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                <UserCheck class="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-cyan-400" />
+                <span class="shrink-0 font-semibold">Dự án</span>
+                <select
+                  v-model="selectedProjectId"
+                  :disabled="submitting || Boolean(createdTask)"
+                  aria-label="Chọn dự án VBot Work"
+                  class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] font-semibold text-slate-900 focus:border-indigo-400 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-cyan-500"
+                >
+                  <option v-for="proj in projects" :key="proj.id" :value="proj.id">
+                    {{ proj.name }} ({{ proj.slug }})
+                  </option>
+                </select>
+              </label>
+
+              <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                <span class="shrink-0 font-semibold">Phụ trách</span>
+                <select
+                  v-model="selectedAssigneeId"
+                  :disabled="submitting || Boolean(createdTask)"
+                  aria-label="Chọn người phụ trách VBot Work"
+                  class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-900 focus:border-indigo-400 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-cyan-500"
+                >
+                  <option v-for="member in members" :key="member.id" :value="member.id">
+                    {{ member.name }}
+                  </option>
+                </select>
+              </label>
             </div>
 
             <!-- Success Banner -->
@@ -305,6 +404,18 @@ const handleSubmit = async () => {
                 rows="10"
                 class="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 font-mono text-[11.5px] leading-relaxed text-slate-900 focus:border-indigo-400 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-cyan-500"
               />
+            </label>
+
+            <label
+              v-if="!createdTask"
+              class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300"
+            >
+              <input
+                v-model="addToWorkboard"
+                type="checkbox"
+                class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-cyan-500"
+              />
+              <span class="font-medium">Thêm vào Dev Workboard</span>
             </label>
           </div>
 

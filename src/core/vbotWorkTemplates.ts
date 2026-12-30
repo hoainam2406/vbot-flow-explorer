@@ -138,12 +138,16 @@ export function buildNodeTaskMarkdown(
   }
   if (codeRefs.length > 0) {
     lines.push("**File code liên quan:**");
-    codeRefs.forEach((r) => lines.push(`- \`${r}\``));
+    codeRefs.forEach((r) => {
+      lines.push(`- \`${r}\``);
+    });
     lines.push("");
   }
   if ((node.techDetail?.edgeCases ?? []).length > 0) {
     lines.push("**Checklist xử lý & kiểm thử:**");
-    node.techDetail!.edgeCases!.forEach((ec) => lines.push(`- [ ] ${ec}`));
+    node.techDetail!.edgeCases!.forEach((ec) => {
+      lines.push(`- [ ] ${ec}`);
+    });
     lines.push("");
   }
 
@@ -224,9 +228,9 @@ export function buildParityTaskMarkdown(
   }
   if (item.bridgeParityNotes.length > 0) {
     lines.push("", "**Lệch Mini App Bridge:**");
-    item.bridgeParityNotes.forEach((b) =>
-      lines.push(`- \`${b.messageName}\`: ${b.parityNote}`),
-    );
+    item.bridgeParityNotes.forEach((b) => {
+      lines.push(`- \`${b.messageName}\`: ${b.parityNote}`);
+    });
   }
 
   lines.push(

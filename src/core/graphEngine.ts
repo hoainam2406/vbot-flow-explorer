@@ -8,7 +8,7 @@ import type {
   Platform,
   PlatformViewMode,
   SubtreeDefinition,
-} from '../data/schema';
+} from '../data/schema.ts';
 
 export type ViewMode = 'overview' | 'tech';
 

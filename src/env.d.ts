@@ -36,3 +36,24 @@ declare module 'virtual:miniapp-ui-catalog' {
   import type { MiniAppUiCatalogFile } from './data/miniAppUiSchema';
   export const miniAppUiCatalog: MiniAppUiCatalogFile | null;
 }
+
+declare module 'virtual:miniapp-registry' {
+  import type { MiniAppRegistryFile } from './data/miniAppRegistrySchema';
+  export const miniAppRegistry: MiniAppRegistryFile | null;
+}
+
+declare module 'virtual:host-api-registry' {
+  import type { HostApiRegistryFile } from './data/hostApiSchema';
+  export const defaultHostApiRegistry: HostApiRegistryFile | null;
+  export function loadBranchHostApiRegistry(
+    branchId: string,
+  ): Promise<HostApiRegistryFile | null>;
+}
+
+declare module 'virtual:realtime-events' {
+  import type { RealtimeEventsRegistryFile } from './data/realtimeEventSchema';
+  export const defaultRealtimeEventsRegistry: RealtimeEventsRegistryFile | null;
+  export function loadBranchRealtimeEventsRegistry(
+    branchId: string,
+  ): Promise<RealtimeEventsRegistryFile | null>;
+}

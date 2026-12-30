@@ -33,9 +33,10 @@ import { MINI_APP_CATALOG } from '../src/data/miniAppBridgeCatalog';
 import { createRoleStateFromPreset } from '../src/data/miniAppPermissionMatrix';
 
 describe('miniAppContractBuilder', () => {
-  it('builds complete 2-way contracts and codegen for all 42 Mini Apps', () => {
-    expect(MINI_APP_CATALOG).toHaveLength(42);
+  it('builds complete 2-way contracts and codegen for all 43 Mini Apps', () => {
+    expect(MINI_APP_CATALOG).toHaveLength(43);
     expect(FEATURED_STUDIO_APP_IDS).toContain('vb-ma-autodial');
+    expect(FEATURED_STUDIO_APP_IDS).toContain('vb-ma-user-status');
 
     for (const app of MINI_APP_CATALOG) {
       const contract = buildMiniAppContract(app.id);

@@ -5,7 +5,9 @@
 - **Không cần Backend / Database:** Toàn bộ dữ liệu luồng nằm trong `data/*.json` và được kiểm tra tính toàn vẹn bằng `zod` ngay lúc dev/build.
 - **2 bản build độc lập trên 1 mã nguồn (OWASP A01):**
   - `BUILD_TARGET=public` → Xuất bản `dist-public/` cho khách hàng / đối tác / người dùng mới: loại bỏ hoàn toàn node/edge/media/scenario `tech`, tự động nối tắt cạnh ẩn để luồng không bị đứt, xóa bỏ `techLabel`, `techBranch`, `codeRefs`, `summary.tech`, `apisOrEvents`, `byPlatform`, `miniAppBridge` và tắt toàn bộ giao diện kỹ thuật ngay lúc biên dịch.
-  - `BUILD_TARGET=internal` → Xuất bản `dist-internal/` cho đội ngũ nội bộ (Dev, QA, BA, PM): mặc định mở chế độ **Kỹ thuật** (`iOS | Android | So sánh`), lưu tùy chọn vào `localStorage`, đồng thời vẫn chuyển qua lại `Tổng quan | Kỹ thuật` nhanh trên `TopBar`.
+  - `BUILD_TARGET=internal` → Xuất bản `dist-internal/` cho đội ngũ nội bộ (Dev, QA, BA, PM): mặc định mở chế độ **Kỹ thuật** (`iOS | Android | So sánh`), hỗ trợ chuyển nhánh (`Nam-dev` / `Nam-dev-SBSI`), lưu tùy chọn vào `localStorage`, đồng thời vẫn chuyển qua lại `Tổng quan | Kỹ thuật` nhanh trên `TopBar`.
+
+> **Lưu ý Threat Model — Admin Access Gate:** Bản `internal` có cổng khóa mặc định chế độ chỉ xem Mini App Studio (mở khóa bằng 5 lần click vào logo + passcode). Đây là **UX gate phía client** (`SHA-256` + `localStorage`) để tránh mở nhầm, **không** thay thế xác thực phía server — tuyệt đối không đưa bí mật hoặc PII thật vào `dist-internal/`. Trên CI có thể bật cờ `STRICT_ADMIN_PASSCODE=1` để fail build nếu thiếu secret `VITE_ADMIN_PASSCODE` / `VITE_ADMIN_PASSCODE_HASH`.
 
 ---
 
@@ -14,7 +16,10 @@
 - **Biểu đồ Expand / Collapse thống nhất (`@vue-flow/core` + `@dagrejs/dagre`):**
   - Bấm nút `+N` / `−` ở mép phải node (hoặc double-click vào node có nhánh con) để bung/thu gọn trực tiếp trên canvas; Dagre tự dàn lại vị trí và tự động `fitView`.
   - **Chỉ mở 1 nhánh (Accordion Mode)** (mặc định bật): tự thu gọn nhánh anh em cùng cấp và các tầng con của nó khi mở nhánh mới (có nút tắt trên `TopBar` để mở nhiều nhánh đối chiếu).
-  - **Focus nhánh, Breadcrumb & URL Deep-link (`#/?mode=&platform=&focus=&node=`):** Tập trung vào một nhánh hoặc một node cụ thể để copy link (có nút **Copy link** ngay trên đầu drawer) chia sẻ đúng ngữ cảnh.
+  - **Focus nhánh, Breadcrumb & Full URL Deep-link (`#/?mode=&platform=&branch=&focus=&node=&view=&bridge=&app=&component=&gtab=&tab=&detail=&sdk=&cbView=&cbTab=&cbFile=&cbPlaybook=`):** Hỗ trợ chia sẻ đúng ngữ cảnh cho cả Flow Canvas, Mini App Studio / UI Kit Playground (`bridge=ui-kit&component=...`), SDK Manager, Codebase Navigator (`cbView=registry&cbTab=playbooks&cbPlaybook=...`), Parity Matrix và Governance Hub, kèm nút **Copy link** trên header các workspace.
+- **Đa nhánh dữ liệu (`Nam-dev` & `Nam-dev-SBSI`):**
+  - `Nam-dev`: 6 nhánh chính, 43 subtree, 8 SDK / 31 releases, 100 file / 172 symbol / 13 playbook.
+  - `Nam-dev-SBSI`: 6 nhánh chính, 44 subtree, 8 SDK / 31 releases, 112 file / 196 symbol / 14 playbook.
 - **Nhãn kép `label` / `techLabel` & Onboarding trực quan:**
   - Chế độ **Tổng quan / Public** hiển thị tên nghiệp vụ thuần Việt dễ hiểu (`label`), tự động ẩn các nút ảnh thu gọn khi chưa có file ảnh thật trong `public/media/`.
   - Chế độ **Kỹ thuật** hiển thị tên chuyên sâu (`techLabel`) kèm badge nhánh đồng bộ (`Nam-dev`) trên `TopBar`.
@@ -22,9 +27,15 @@
 - **Đối chiếu đa nền tảng iOS ↔ Android (`iOS | Android | So sánh`) & Bảng Chênh lệch (`ParityMatrixModal`):**
   - Chuyển đổi giữa **iOS**, **Android**, hoặc **So sánh** song song ngay trên biểu đồ và trong `TechDetailPanel`.
   - Mở bảng **Chênh lệch** để lọc mọi điểm khác biệt giữa iOS (`Swift / TelephoneSDK (PJSIP) / CallKit / WKWebView`) và Android (`Kotlin / PJSIP / CallStyle FSI / WebView`) và nhảy thẳng tới node tương ứng.
-- **Cầu nối Host App ↔ Mini App (`kind: "miniapp"`, `miniAppBridge` & `MiniAppBridgeModal`):**
+- **Cầu nối Host App ↔ Mini App (`data/miniapps.json` SSOT, `MiniAppBridgeModal` & UI Kit Playground):**
   - Biểu diễn lá `Mini App` chuyên biệt cùng danh sách hàm gọi 2 chiều Host ↔ JS SDK (`hostFnByPlatform`, `miniAppFn`), schema/ví dụ Payload & Response JSON thật kèm nút **Copy** nhanh.
-  - Bổ sung modal **Cầu nối Mini App** trên `TopBar` (chỉ có ở bản Internal/Kỹ thuật): gồm **Trình chạy thử 8 luồng 4 làn SVG động** (giải thích chi tiết từng hàm gọi, gói tin JSON và cách iOS/Android xử lý/báo kết quả cho _Autodial, Token 401, make_call, Giám sát, Danh bạ, RBAC, Mini App con & Host Push_), **Tra cứu Core Protocol `@vbotma/sdk`**, **Danh mục đầy đủ 41 Mini App (36 đang dùng + 5 chưa dùng, đồng bộ từ `/api/apps` Production)**, **Tab Quản lý Quyền (RBAC)** (ma trận 2 tầng quyền hiển thị Host & quyền action bên trong Mini App kèm bộ giả lập vai trò Admin/Member) và xuất Spec Markdown (`.md`).
+  - Bổ sung modal **Cầu nối Mini App** (bản Internal/Kỹ thuật): gồm **Dev Studio Sandbox** (hỗ trợ `devUrl` lưu chung trong `data/miniapps.json`, iframe cứng hóa chống self-framing & kiểm tra chặt `event.origin`), **Trình chạy thử 8 luồng 4 làn SVG động**, **Tra cứu Core Protocol `@vbotma/sdk`**, **UI Kit Playground (`@vbotma/ui@1.8.3`, 61 component)**, **Danh mục đầy đủ 43 Mini App** (`data/miniapps.json` là nguồn sự thật duy nhất — target SDK `1.3.3` / UI `1.8.3`, hỗ trợ thêm/sửa/xóa ghi đĩa atomic & quét drift `vb-ma-*`), **Tab Quản lý Quyền (RBAC)**, **Validator / Starter Generator** và xuất Spec Markdown (`.md`).
+- **SDK Manager, Codebase & Task Navigator & Governance Hub (bản Internal):**
+  - **SDK Manager:** Theo dõi 8 SDK Call & Mini App, 31 releases, changelog, compatibility matrix, so sánh phiên bản và sơ đồ kiến trúc.
+  - **Codebase & Task Navigator:** Bản đồ nguồn 100–112 file, 172–196 symbol, 13–14 playbook tác vụ kèm Source Peek cục bộ.
+  - **Governance Hub (8 tab):** Tổng quan Dev, Bảng node hàng loạt, Dev Workboard VbM, API Atlas, Log Tracer, Flow Snapshot Diff, Data Health & QA Release Hub.
+- **Unified Omni-Search (`Cmd / Ctrl + K`):**
+  - Tìm xuyên suốt 5 miền dữ liệu: **Flow Nodes**, **Mini Apps** (`@ma`), **UI Kit Components** (`@ui`), **SDK Packages & Releases** (`@sdk`), **Codebase Files/Symbols/Playbooks** (`@code`), cùng command palette (`>`). Module tìm kiếm mở rộng được nạp lazy sau `__ENABLE_TECH_MODE__` để không rò rỉ sang bản `public`.
 - **Side Drawer chi tiết, Lịch sử `← Quay lại` & Copy 1-click:**
   - Click vào thân node để mở `DetailDrawer`; khi bấm các chip **Liên kết chéo (`relatedNodeIds`)** có nút **`← Quay lại`** ở đầu drawer để quay lại node vừa xem trước đó.
   - Trong chế độ kỹ thuật, từng dòng `codeRefs` và các khối ví dụ JSON đều có nút **Copy 1-click**.
@@ -61,11 +72,38 @@ pnpm dev:public
 # Kiểm tra tính toàn vẹn toàn bộ JSON trong data/
 pnpm validate:data
 
+# Đối chiếu đồng bộ Mini App, Media & codeRefs
+pnpm audit:sync --ci
+
+# Đối chiếu độ phủ Codebase Registry
+pnpm audit:codebase
+
+# Quét drift repo vb-ma-* cục bộ (xem trước / cập nhật atomic vào data/miniapps.json)
+pnpm sync:miniapps --scan-local --dry-run
+pnpm sync:miniapps --scan-local --write
+
+# Đồng bộ Mini App từ snapshot API /api/apps (giới hạn 2MB, validate Zod)
+pnpm sync:miniapps --file <snapshot.json> --dry-run
+
+# Đồng bộ metadata @vbotma/ui & tối ưu ảnh/video
+pnpm sync:ma-ui
+pnpm media:optimize
+
 # Chạy unit test (Vitest)
 pnpm test
 
+# Kiểm tra lint & format (Biome v2 — scope các file .ts)
+pnpm lint
+pnpm lint:fix
+pnpm format:check   # advisory: in diff định dạng
+
 # Kiểm tra kiểu TypeScript + Vue SFC
 pnpm typecheck
+
+# Chạy E2E smoke test (Playwright Chromium — cần build dist-internal & dist-public trước)
+VITE_BASE_PATH=/ VITE_ADMIN_PASSCODE=test-passcode-e2e pnpm build:internal
+VITE_BASE_PATH=/ pnpm build:public
+E2E_ADMIN_PASSCODE=test-passcode-e2e pnpm test:e2e
 ```
 
 ### Build 2 bản độc lập & Kiểm tra bảo mật bản Public
@@ -74,12 +112,18 @@ pnpm typecheck
 # Build bản Public (cho khách hàng / đối tác) -> dist-public/
 pnpm build:public
 
+# Xác minh không rò rỉ dữ liệu & thuật ngữ kỹ thuật vào bundle Public (OWASP A01)
+pnpm check:public-leak
+
 # Build bản Internal (cho nội bộ) -> dist-internal/
 pnpm build:internal
-
-# Xác minh không rò rỉ dữ liệu & thuật ngữ kỹ thuật vào bundle Public
-grep -rn "TwoFactorSessionManager\|FreeSwitchTransferHelper\|codeRefs\|VbMaSDK\|PushKit\|CallKit\|PJSIP\|Nam-dev\|bgapi\|techLabel\|techBranch\|failed_phones\|Contact V2\|CallStyle\|SQLite\|DTMF\|logout_other_devices" dist-public/ || echo "CLEAN_PUBLIC_BUNDLE"
 ```
+
+### CI Workflows
+- `.github/workflows/ci.yml` (`pull_request` / `workflow_dispatch`, quyền tối thiểu `contents: read`):
+  - Job `check`: chạy `validate:data`, `typecheck`, `lint` (Biome v2), `test`, `audit:sync --ci`, `build:public && check:public-leak`.
+  - Job `e2e`: build `dist-internal` & `dist-public` với `VITE_BASE_PATH=/` và `VITE_ADMIN_PASSCODE=test-passcode-e2e`, cache `~/.cache/ms-playwright`, chạy `pnpm test:e2e` (4 smoke specs trên Chromium) và upload `playwright-report/` nếu fail.
+- `.github/workflows/deploy-pages.yml` (`push: main`): kiểm chứng toàn bộ gate và xuất bản `dist-internal/` lên GitHub Pages (mặc định warn-only nếu thiếu `ADMIN_PASSCODE`; có thể bỏ comment `STRICT_ADMIN_PASSCODE: '1'` sau khi xác nhận secret trên GitHub Settings).
 
 ---
 
@@ -88,13 +132,19 @@ grep -rn "TwoFactorSessionManager\|FreeSwitchTransferHelper\|codeRefs\|VbMaSDK\|
 ```text
 vbot-flow-explorer/
 ├── data/
-│   ├── app.json                     # Gốc VBot App, 7 nhánh lớn, version & inlineSubtrees
-│   ├── modules/
-│   │   ├── account.json             # Quản lý Dự án, QR Code, Hồ sơ/Cài đặt, Quyền OS, Thông báo & Telemetry
-│   │   ├── auth.json                # Luồng Đăng nhập, Đăng ký, Tài khoản đã lưu, 2FA, khóa 429, Quên MK
-│   │   ├── calling.json             # Luồng Gọi đến, Gọi đi, Chuyển tiếp, Điều khiển iOS/Android
-│   │   └── contacts.json            # Luồng Danh bạ cá nhân, Đồng bộ/Quyền, CRUD, Contact V2 & Bridge
-│   └── README.md                    # Hướng dẫn chi tiết danh sách ảnh & cấu trúc mẫu
+├── app.json                     # Gốc VBot App, 6 nhánh chính & inlineSubtrees
+├── miniapps.json                # Nguồn sự thật duy nhất (SSOT) cho 43 Mini App + devUrl
+├── miniapp-ui-catalog.json      # Danh mục @vbotma/ui@1.8.3 (61 component)
+├── sdks.json                    # SDK Registry (8 SDK, 31 releases, 5 dòng tương thích)
+├── codebase.json                # Codebase Registry Nam-dev (100 file, 172 symbol, 13 playbook)
+├── branches/Nam-dev-SBSI/       # Dữ liệu override nhánh Nam-dev-SBSI (44 subtree, 112 file)
+├── modules/
+│   ├── account.json
+│   ├── auth.json
+│   ├── calling.json
+│   ├── contacts.json
+│   └── miniapp-hub.json
+└── README.md
 ├── docs/plans/                      # Tài liệu thiết kế & kế hoạch triển khai
 ├── plugins/
 │   └── flowDataPlugin.ts            # Vite plugin nạp JSON, kiểm tra media thật, validate & sanitize bản Public

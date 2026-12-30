@@ -209,6 +209,22 @@ onBeforeUnmount(() => {
               <Eye v-else class="h-4 w-4" />
             </button>
           </div>
+          <div
+            class="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400"
+          >
+            <span>
+              Mật khẩu mặc định:
+              <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-cyan-300">vbot-admin</code>
+            </span>
+            <button
+              type="button"
+              :disabled="submitting || isLockedOut"
+              class="font-semibold text-cyan-700 transition hover:text-cyan-600 disabled:opacity-50 dark:text-cyan-400 dark:hover:text-cyan-300"
+              @click="passcode = 'vbot-admin'; errorMessage = ''"
+            >
+              Điền nhanh
+            </button>
+          </div>
         </div>
 
         <p

@@ -3,32 +3,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   AlertTriangle,
   ArrowDownLeft,
-  ArrowLeftRight,
   ArrowUpRight,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Code2,
   Copy,
-  Cpu,
-  Download,
   ExternalLink,
-  FileJson,
-  FlaskConical,
-  HelpCircle,
-  Link2,
-  Play,
   PlayCircle,
-  PlaySquare,
-  RotateCcw,
-  Send,
-  Sparkles,
-  Terminal,
-  Trash2,
-  Upload,
-  Webhook,
-  X,
-  Zap,
 } from 'lucide-vue-next';
 import { useToast } from '../composables/useToast';
 import { copyTextToClipboard, downloadTextFile } from '../core/downloadHelper';
@@ -56,6 +34,14 @@ import {
   type LiveComplianceCheck,
 } from '../core/miniAppContractTestRunner';
 import {
+  MAX_REPRO_BUNDLE_BYTES,
+  parseMiniAppReproBundle,
+  replayMiniAppReproBundle,
+  reproBundleToWireSession,
+  restoreHostConfigFromReproBundle,
+  serializeMiniAppReproBundle,
+} from '../core/miniAppReproBundle';
+import {
   parseWireSessionJson,
   replayWireSessionOnEngine,
   restoreHostConfigFromSession,
@@ -70,8 +56,9 @@ import {
   createDefaultHostConfig,
   createInitialHostState,
   executeHostCommand,
+  popChildAppFromStack,
   resolveHotlinePicker,
-  SANDBOX_FAULT_OPTIONS,
+  triggerNativeBackButton,
   type SandboxCommandResult,
   type SandboxFaultId,
   type SandboxHostConfig,
@@ -85,10 +72,9 @@ import {
   type StudioQuickRecipe,
   type StudioTourStep,
 } from '../core/miniAppStudioGuide';
-import { MINI_APP_CATALOG } from '../data/miniAppBridgeCatalog';
+import { MINI_APP_CATALOG, type MiniAppCatalogEntry } from '../data/miniAppBridgeCatalog';
 import {
   createRoleStateFromPreset,
-  ROLE_PRESETS,
   type RolePresetId,
 } from '../data/miniAppPermissionMatrix';
 import type { PlatformViewMode } from '../data/schema';
@@ -97,11 +83,21 @@ import MiniAppContractExportPanel from './MiniAppContractExportPanel.vue';
 import MiniAppHostFetchMockPanel from './MiniAppHostFetchMockPanel.vue';
 import MiniAppPhonePreview from './MiniAppPhonePreview.vue';
 import MiniAppWireDiffPanel from './MiniAppWireDiffPanel.vue';
+import StudioCommandBuilderPane from './miniapp/StudioCommandBuilderPane.vue';
+import StudioTestSuitePane from './miniapp/StudioTestSuitePane.vue';
+import StudioToolbar, { type StudioViewMode } from './miniapp/StudioToolbar.vue';
+import StudioWireInspectorPane, { type InspectorTab } from './miniapp/StudioWireInspectorPane.vue';
 
 const props = defineProps<{
   initialAppId?: string;
   platformMode: PlatformViewMode;
+  catalog?: readonly MiniAppCatalogEntry[];
+  devUrlByAppId?: Record<string, string>;
 }>();
+
+const activeCatalog = computed<readonly MiniAppCatalogEntry[]>(() =>
+  props.catalog && props.catalog.length > 0 ? props.catalog : MINI_APP_CATALOG,
+);
 
 const emit = defineEmits<{
   appChanged: [appId: string];
@@ -113,19 +109,21 @@ const emit = defineEmits<{
 
 const { pushToast } = useToast();
 
-type StudioViewMode = 'sandbox' | 'contract' | 'mockapi' | 'testsuite' | 'wirediff';
-type InspectorTab = 'response' | 'sdk' | 'native';
-
 const studioView = ref<StudioViewMode>('sandbox');
 const inspectorTab = ref<InspectorTab>('response');
 const bannerDismissed = ref<boolean>(loadStudioBannerDismissed());
 const suiteReport = ref<ContractTestSuiteReport | null>(null);
-const suiteFilter = ref<'all' | 'fail' | 'warning' | 'pass'>('all');
 const studioOpenedAt = ref<number>(Date.now());
 const replaySession = ref<WireSessionFile | null>(null);
 const replaySummary = ref<WireReplaySummary | null>(null);
 const replayStepIndex = ref(0);
-const importFileRef = ref<HTMLInputElement | null>(null);
+const exportBundleOpen = ref(false);
+const exportBundleRedact = ref(true);
+const exportUnredactedConfirmed = ref(false);
+const pendingImportedMockRules = ref<{
+  appId: string;
+  rules: HostFetchMockRule[];
+} | null>(null);
 const mockRules = ref<HostFetchMockRule[]>([]);
 const proxyAvailable = ref(false);
 const proxyEnabled = ref(false);
@@ -142,10 +140,11 @@ const pendingIntercept = ref<{
 } | null>(null);
 
 function resolveValidAppId(candidate?: string): string {
-  if (candidate && MINI_APP_CATALOG.some((a) => a.id === candidate)) {
+  const list = props.catalog && props.catalog.length > 0 ? props.catalog : MINI_APP_CATALOG;
+  if (candidate && list.some((a) => a.id === candidate)) {
     return candidate;
   }
-  return FEATURED_STUDIO_APP_IDS[0] ?? 'vb-ma-autodial';
+  return FEATURED_STUDIO_APP_IDS[0] ?? list[0]?.id ?? 'vb-ma-autodial';
 }
 
 const selectedAppId = ref<string>(resolveValidAppId(props.initialAppId));
@@ -181,7 +180,19 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (copyResetTimer) clearTimeout(copyResetTimer);
+  cancelPendingPipelineWork();
 });
+
+let sandboxGeneration = 0;
+const pendingDelayTimers = new Set<ReturnType<typeof setTimeout>>();
+
+const cancelPendingPipelineWork = () => {
+  sandboxGeneration += 1;
+  for (const timer of pendingDelayTimers) {
+    clearTimeout(timer);
+  }
+  pendingDelayTimers.clear();
+};
 
 const copyValue = async (key: string, text: string, label: string) => {
   const ok = await copyTextToClipboard(text);
@@ -197,16 +208,17 @@ const copyValue = async (key: string, text: string, label: string) => {
   pushToast(`Đã copy ${label}`, 'success');
 };
 
-const contract = computed(() => buildMiniAppContract(selectedAppId.value));
+const contract = computed(() => buildMiniAppContract(selectedAppId.value, activeCatalog.value));
+const activeDefaultDevUrl = computed(() => props.devUrlByAppId?.[selectedAppId.value]);
 const starterCode = computed(() => buildStarterSdkCode(contract.value));
 const launchParamsObj = computed(() => buildLaunchParamsObject(hostConfig.value));
 const launchHash = computed(() => buildLaunchHashString(hostConfig.value));
 
 const featuredApps = computed(() =>
-  MINI_APP_CATALOG.filter((app) => FEATURED_STUDIO_APP_IDS.includes(app.id)),
+  activeCatalog.value.filter((app) => FEATURED_STUDIO_APP_IDS.includes(app.id)),
 );
 const remainingApps = computed(() =>
-  MINI_APP_CATALOG.filter((app) => !FEATURED_STUDIO_APP_IDS.includes(app.id)),
+  activeCatalog.value.filter((app) => !FEATURED_STUDIO_APP_IDS.includes(app.id)),
 );
 
 const appSpecificCommands = computed(() => contract.value.outgoingCommands);
@@ -245,6 +257,8 @@ watch(
 watch(
   selectedAppId,
   (nextAppId) => {
+    cancelPendingPipelineWork();
+    pendingIntercept.value = null;
     hostConfig.value = {
       ...hostConfig.value,
       appId: nextAppId,
@@ -256,9 +270,13 @@ watch(
     suiteReport.value = null;
     replaySession.value = null;
     replaySummary.value = null;
+    exportBundleOpen.value = false;
+    exportBundleRedact.value = true;
+    exportUnredactedConfirmed.value = false;
+    pendingImportedMockRules.value = null;
     studioOpenedAt.value = Date.now();
     mockRules.value = loadHostFetchMockRules(nextAppId);
-    const nextContract = buildMiniAppContract(nextAppId);
+    const nextContract = buildMiniAppContract(nextAppId, activeCatalog.value);
     const preferred =
       nextContract.outgoingCommands.find((c) => c.isHostAction)?.method ??
       nextContract.outgoingCommands[0]?.method ??
@@ -318,6 +336,7 @@ const runCommandPipeline = async (
   method: string,
   payload: Record<string, unknown>,
 ) => {
+  const gen = sandboxGeneration;
   const res = executeHostCommand(method, payload, hostConfig.value, hostState.value, {
     mockRules: mockRules.value,
   });
@@ -344,6 +363,7 @@ const runCommandPipeline = async (
       body: payload.body,
       allowedOrigins: origins,
     });
+    if (gen !== sandboxGeneration) return;
     if (proxied.ok) {
       res.ok = proxied.status >= 200 && proxied.status < 400;
       res.status = res.ok ? 'ok' : 'error';
@@ -366,12 +386,16 @@ const runCommandPipeline = async (
 
   const delayMs = Number(res.responsePayload.delay_ms ?? 0);
   if (delayMs > 0) {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      pendingDelayTimers.delete(timer);
+      if (gen !== sandboxGeneration) return;
       applyHostResult(res);
     }, Math.min(delayMs, 10000));
+    pendingDelayTimers.add(timer);
     return;
   }
 
+  if (gen !== sandboxGeneration) return;
   applyHostResult(res);
 };
 
@@ -573,6 +597,8 @@ const toggleTheme = () => {
 };
 
 const resetHostSandbox = () => {
+  cancelPendingPipelineWork();
+  pendingIntercept.value = null;
   hostState.value = createInitialHostState(hostConfig.value);
   wireLogs.value = [];
   lastResult.value = null;
@@ -612,12 +638,6 @@ const liveComplianceChecks = computed<LiveComplianceCheck[]>(() =>
     elapsedMs: Date.now() - studioOpenedAt.value,
   }),
 );
-
-const filteredSuiteResults = computed(() => {
-  if (!suiteReport.value) return [];
-  if (suiteFilter.value === 'all') return suiteReport.value.results;
-  return suiteReport.value.results.filter((r) => r.status === suiteFilter.value);
-});
 
 const downloadSuiteMarkdown = () => {
   const report = suiteReport.value ?? runSimulationContractSuite(contract.value);
@@ -672,15 +692,153 @@ const copyWireSessionJson = async () => {
   await copyValue('wire-session', json, 'Wire Session JSON (đã che token)');
 };
 
-const triggerImportWireSession = () => {
-  importFileRef.value?.click();
+const copyBugReportMarkdown = async () => {
+  const recent = wireLogs.value.slice(-8).map(
+    (f) => `- \`${f.timestamp}\` **${f.direction}** \`${f.methodOrEvent}\` (${f.status})`,
+  );
+  const md = [
+    `### Bug Report · Mini App \`${selectedAppId.value}\``,
+    `- **Nền tảng:** ${hostConfig.value.platform}`,
+    `- **Ngôn ngữ:** ${hostConfig.value.language ?? 'vi'}`,
+    `- **Fault preset:** \`${hostConfig.value.fault}\``,
+    `- **Project / Call Scope:** \`${hostConfig.value.projectCode || '(Pure-SIP)'}\` / \`${hostConfig.value.callProjectCode || '(same)'}\``,
+    `- **Role preset:** \`${hostConfig.value.rolePreset}\``,
+    `- **Active Call:** ${hostState.value.activeCall ? `\`${hostState.value.activeCall.phone}\` (${hostState.value.activeCall.state})` : 'None'}`,
+    `- **Deferred SESSION_EXPIRED:** ${hostState.value.deferredSessionExpiredLogout ? 'Yes' : 'No'}`,
+    '',
+    '#### Wire Frames gần nhất',
+    ...(recent.length ? recent : ['- (Chưa có log)']),
+  ].join('\n');
+  await copyValue('bug-md', md, 'Bug Report Markdown (VBot Work)');
 };
 
-const handleImportWireSession = async (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
+const handlePopChildApp = (resultData: Record<string, unknown>) => {
+  const popped = popChildAppFromStack(hostState.value, resultData);
+  hostState.value = popped.nextState;
+  if (popped.wireFrames.length > 0) {
+    wireLogs.value = [...wireLogs.value, ...popped.wireFrames];
+    selectedLogId.value = popped.wireFrames[popped.wireFrames.length - 1]?.id ?? null;
+  }
+  if (popped.emittedEvent) {
+    phonePreviewRef.value?.postEventToIframe(popped.emittedEvent.eventName, popped.emittedEvent.payload);
+  }
+};
+
+const handleNativeBack = () => {
+  const pushed = triggerNativeBackButton(hostConfig.value, hostState.value);
+  hostState.value = pushed.nextState;
+  wireLogs.value = [...wireLogs.value, ...pushed.wireFrames];
+  selectedLogId.value = pushed.wireFrames[pushed.wireFrames.length - 1]?.id ?? null;
+  phonePreviewRef.value?.postEventToIframe(pushed.eventName, pushed.payload);
+};
+
+const openExportReproBundle = () => {
+  if (exportBundleOpen.value) {
+    exportBundleOpen.value = false;
+    exportBundleRedact.value = true;
+    exportUnredactedConfirmed.value = false;
+    return;
+  }
+  exportBundleRedact.value = true;
+  exportUnredactedConfirmed.value = false;
+  exportBundleOpen.value = true;
+};
+
+watch(exportBundleRedact, (val) => {
+  if (val) {
+    exportUnredactedConfirmed.value = false;
+  }
+});
+
+const downloadReproBundle = () => {
+  if (!exportBundleRedact.value && !exportUnredactedConfirmed.value) {
+    pushToast('Vui lòng xác nhận cảnh báo bảo mật trước khi xuất bản chưa che dữ liệu.', 'error');
+    return;
+  }
+  const shouldRedact = exportBundleRedact.value;
+  const json = serializeMiniAppReproBundle({
+    appId: selectedAppId.value,
+    hostConfig: hostConfig.value,
+    launchParams: launchParamsObj.value,
+    wireLogs: wireLogs.value,
+    mockRules: mockRules.value,
+    complianceChecks: liveComplianceChecks.value,
+    redact: shouldRedact,
+  });
+  downloadTextFile(
+    `${selectedAppId.value}-repro-bundle${shouldRedact ? '' : '-UNREDACTED'}.json`,
+    json,
+    'application/json;charset=utf-8',
+  );
+  exportBundleOpen.value = false;
+  exportBundleRedact.value = true;
+  exportUnredactedConfirmed.value = false;
+  pushToast(
+    shouldRedact
+      ? 'Đã xuất Repro Bundle (.json, đã che token & secrets)'
+      : 'Đã xuất Repro Bundle CHƯA CHE dữ liệu nhạy cảm',
+    shouldRedact ? 'success' : 'info',
+  );
+};
+
+const handleImportReproBundle = async (file: File) => {
+  if (file.size > MAX_REPRO_BUNDLE_BYTES) {
+    pushToast('Repro Bundle vượt quá giới hạn 2MB.', 'error');
+    return;
+  }
+  try {
+    const raw = await file.text();
+    const parsed = parseMiniAppReproBundle(raw);
+    if (!parsed.ok) {
+      pushToast(parsed.error, 'error');
+      return;
+    }
+    const bundle = parsed.bundle;
+    const validApp = resolveValidAppId(bundle.appId);
+    if (selectedAppId.value !== validApp) {
+      selectedAppId.value = validApp;
+      await nextTick();
+    }
+    hostConfig.value = restoreHostConfigFromReproBundle(bundle);
+    hostState.value = createInitialHostState(hostConfig.value);
+    wireLogs.value = bundle.wireLogs;
+    replaySession.value = reproBundleToWireSession(bundle);
+    replaySummary.value = replayMiniAppReproBundle(bundle);
+    replayStepIndex.value = 0;
+    selectedLogId.value = bundle.wireLogs[0]?.id ?? null;
+    studioView.value = 'sandbox';
+
+    if (bundle.mockRules && bundle.mockRules.length > 0) {
+      pendingImportedMockRules.value = {
+        appId: validApp,
+        rules: bundle.mockRules,
+      };
+    } else {
+      pendingImportedMockRules.value = null;
+    }
+
+    pushToast(
+      `Đã nhập & Replay Repro Bundle (${bundle.wireLogs.length} frames, khớp ${replaySummary.value.matchedCount}/${replaySummary.value.totalCommands})`,
+      'success',
+    );
+  } catch {
+    pushToast('Không thể đọc file Repro Bundle JSON', 'error');
+  }
+};
+
+const confirmApplyImportedMockRules = () => {
+  const pending = pendingImportedMockRules.value;
+  if (!pending) return;
+  updateMockRules(pending.rules);
+  pendingImportedMockRules.value = null;
+  pushToast(`Đã ghi đè ${pending.rules.length} Mock Rules cho ${pending.appId}`, 'success');
+};
+
+const dismissImportedMockRules = () => {
+  pendingImportedMockRules.value = null;
+};
+
+const handleImportWireSession = async (file: File) => {
   try {
     const raw = await file.text();
     const parsed = parseWireSessionJson(raw);
@@ -816,320 +974,40 @@ const inspectedSdkSnippet = computed(() =>
     activeCommandSpec.value.isHostAction,
   ),
 );
-
-const WIRE_BADGE: Record<SandboxWireLogEntry['direction'], { label: string; cls: string }> = {
-  miniapp_to_host: {
-    label: 'TX JS → Host',
-    cls: 'border-cyan-300 bg-cyan-50 text-cyan-800 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300',
-  },
-  native_process: {
-    label: 'NATIVE',
-    cls: 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300',
-  },
-  host_to_miniapp: {
-    label: 'RX Host → JS',
-    cls: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300',
-  },
-  system: {
-    label: 'SYSTEM',
-    cls: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300',
-  },
-};
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50/50 dark:bg-[#090d16]">
-    <!-- Top Studio Header Bar -->
-    <div
-      data-studio-tour="studio-header"
-      class="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900"
-    >
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300" for="studio-app-select">
-          Mini App:
-        </label>
-        <select
-          id="studio-app-select"
-          v-model="selectedAppId"
-          class="max-w-[300px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-        >
-          <optgroup label="🔥 Mini App tiêu biểu (Custom Bridge & Push)">
-            <option v-for="app in featuredApps" :key="app.id" :value="app.id">
-              {{ app.nameVi }} [{{ app.id }}]
-            </option>
-          </optgroup>
-          <optgroup label="📦 Toàn bộ Mini App còn lại">
-            <option v-for="app in remainingApps" :key="app.id" :value="app.id">
-              {{ app.nameVi }} [{{ app.id }}]
-            </option>
-          </optgroup>
-        </select>
-
-        <!-- Mode Tabs -->
-        <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              studioView === 'sandbox'
-                ? 'bg-white text-cyan-700 shadow-2xs dark:bg-cyan-500/20 dark:text-cyan-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            "
-            @click="studioView = 'sandbox'"
-          >
-            <Terminal class="h-3.5 w-3.5" />
-            Mô phỏng Tương tác (Sandbox)
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              studioView === 'contract'
-                ? 'bg-white text-indigo-700 shadow-2xs dark:bg-indigo-500/20 dark:text-indigo-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            "
-            @click="studioView = 'contract'"
-          >
-            <FileJson class="h-3.5 w-3.5" />
-            Hợp đồng 2 Chiều &amp; Starter Code
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              studioView === 'mockapi'
-                ? 'bg-white text-amber-700 shadow-2xs dark:bg-amber-500/20 dark:text-amber-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            "
-            @click="studioView = 'mockapi'"
-          >
-            <Webhook class="h-3.5 w-3.5" />
-            Mock API ({{ mockRules.filter((r) => r.enabled).length }})
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              studioView === 'testsuite'
-                ? 'bg-white text-emerald-700 shadow-2xs dark:bg-emerald-500/20 dark:text-emerald-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            "
-            @click="openTestSuiteView"
-          >
-            <FlaskConical class="h-3.5 w-3.5" />
-            Kiểm thử chuẩn
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              studioView === 'wirediff'
-                ? 'bg-white text-violet-700 shadow-2xs dark:bg-violet-500/20 dark:text-violet-300'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            "
-            @click="studioView = 'wirediff'"
-          >
-            <ArrowLeftRight class="h-3.5 w-3.5" />
-            So sánh Wire
-          </button>
-        </div>
-      </div>
-
-      <!-- Quick Share & Export Bar -->
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800 transition hover:bg-cyan-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500/25"
-          @click="copyShareLink"
-        >
-          <Check v-if="copiedKey === 'share-link'" class="h-3 w-3 text-emerald-500" />
-          <Link2 v-else class="h-3 w-3" />
-          Copy link gửi Dev
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          @click="copyValue('starter-ts', starterCode, 'Starter Code .ts')"
-        >
-          <Check v-if="copiedKey === 'starter-ts'" class="h-3 w-3 text-emerald-500" />
-          <Code2 v-else class="h-3 w-3" />
-          Copy Starter (.ts)
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200"
-          @click="copyValue('ai-prompt', buildMiniAppAiContextPrompt(contract), 'AI Context Prompt')"
-        >
-          <Check v-if="copiedKey === 'ai-prompt'" class="h-3 w-3 text-emerald-500" />
-          <Sparkles v-else class="h-3 w-3" />
-          Copy AI Prompt
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-slate-800 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
-          @click="downloadAppMarkdown"
-        >
-          <Download class="h-3 w-3" />
-          Tải Spec (.md)
-        </button>
-      </div>
-    </div>
-
-    <!-- First-visit Dismissible Quick Start Banner (always restorable via ? Hướng dẫn) -->
-    <div
-      v-if="!bannerDismissed"
-      class="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-200/80 bg-cyan-50/75 px-4 py-2 text-xs text-cyan-950 dark:border-cyan-500/25 dark:bg-cyan-500/10 dark:text-cyan-100"
-    >
-      <div class="flex min-w-0 items-center gap-2">
-        <Sparkles class="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
-        <span class="truncate sm:whitespace-normal">
-          <strong>Mới dùng Dev Studio?</strong> Chọn Mini App → xem <em>Hợp đồng 2 Chiều</em> → thử lệnh &amp; <em>Giả lập lỗi</em> → hoặc nối <em>Iframe Localhost</em>.
-        </span>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-md bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-cyan-500"
-          @click="emit('startTour')"
-        >
-          <Play class="h-3 w-3" />
-          Bắt đầu Tour 60s
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-md border border-cyan-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-cyan-800 transition hover:bg-cyan-100 dark:border-cyan-500/40 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
-          @click="emit('openGuide')"
-        >
-          5 Bài test mẫu
-        </button>
-        <button
-          type="button"
-          aria-label="Ẩn gợi ý đầu trang"
-          title="Ẩn thanh gợi ý (luôn mở lại được ở nút ? Hướng dẫn)"
-          class="rounded p-1 text-cyan-700/70 hover:bg-cyan-200/60 hover:text-cyan-900 dark:text-cyan-300/70 dark:hover:bg-slate-800 dark:hover:text-cyan-200"
-          @click="setBannerDismissed(true)"
-        >
-          <X class="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
+    <StudioToolbar
+      v-model:selected-app-id="selectedAppId"
+      v-model:studio-view="studioView"
+      v-model:breakpoint-enabled="breakpointEnabled"
+      v-model:breakpoint-filter="breakpointFilter"
+      :featured-apps="featuredApps"
+      :remaining-apps="remainingApps"
+      :enabled-mock-rules-count="mockRules.filter((r) => r.enabled).length"
+      :copied-key="copiedKey"
+      :banner-dismissed="bannerDismissed"
+      :host-config="hostConfig"
+      @open-test-suite="openTestSuiteView"
+      @copy-share-link="copyShareLink"
+      @copy-starter-code="copyValue('starter-ts', starterCode, 'Starter Code .ts')"
+      @copy-ai-prompt="copyValue('ai-prompt', buildMiniAppAiContextPrompt(contract), 'AI Context Prompt')"
+      @download-spec-md="downloadAppMarkdown"
+      @start-tour="emit('startTour')"
+      @open-guide="emit('openGuide')"
+      @dismiss-banner="setBannerDismissed(true)"
+      @set-platform="setPlatform"
+      @change-role="handleRoleChange"
+      @set-fault="hostConfig.fault = $event"
+      @toggle-theme="toggleTheme"
+      @set-language="hostConfig.language = $event"
+      @set-call-project-code="hostConfig.callProjectCode = $event"
+      @reset-host="resetHostSandbox"
+    />
 
     <!-- VIEW 1: INTERACTIVE SANDBOX -->
     <template v-if="studioView === 'sandbox'">
-      <!-- Host Environment Config Bar -->
-      <div
-        data-studio-tour="env-bar"
-        class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-100/70 px-4 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/60"
-      >
-        <!-- Platform -->
-        <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
-          <button
-            type="button"
-            class="rounded-md px-2 py-0.5 text-[11px] font-bold transition"
-            :class="
-              hostConfig.platform === 'ios'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-600 dark:text-slate-300'
-            "
-            @click="setPlatform('ios')"
-          >
-            iOS (Swift)
-          </button>
-          <button
-            type="button"
-            class="rounded-md px-2 py-0.5 text-[11px] font-bold transition"
-            :class="
-              hostConfig.platform === 'android'
-                ? 'bg-emerald-600 text-white'
-                : 'text-slate-600 dark:text-slate-300'
-            "
-            @click="setPlatform('android')"
-          >
-            Android (Kotlin)
-          </button>
-        </div>
-
-        <!-- Role Preset -->
-        <div class="flex items-center gap-1">
-          <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Role:</span>
-          <span
-            title="Giả lập vai trò user (Admin, CSKH/Sales, Giám sát, Member tối giản) để test lệnh check_permissions 2 tầng"
-            class="inline-flex cursor-help items-center text-slate-400 hover:text-cyan-500 dark:text-slate-500 dark:hover:text-cyan-300"
-          >
-            <HelpCircle class="h-3 w-3" />
-          </span>
-          <select
-            :value="hostConfig.rolePreset"
-            class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            @change="handleRoleChange(($event.target as HTMLSelectElement).value as RolePresetId)"
-          >
-            <option v-for="role in ROLE_PRESETS" :key="role.id" :value="role.id">
-              {{ role.label }}
-            </option>
-          </select>
-        </div>
-
-        <!-- Fault Injection -->
-        <div class="flex items-center gap-1">
-          <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Giả lập lỗi:</span>
-          <span
-            title="Tiêm lỗi có chủ đích (401 Fail, RBAC Deny, Android Hotline Picker, Timeout 5000ms...) để kiểm tra cách Mini App xử lý"
-            class="inline-flex cursor-help items-center text-slate-400 hover:text-cyan-500 dark:text-slate-500 dark:hover:text-cyan-300"
-          >
-            <HelpCircle class="h-3 w-3" />
-          </span>
-          <select
-            v-model="hostConfig.fault"
-            class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            @change="(e) => { hostConfig.fault = (e.target as HTMLSelectElement).value as SandboxFaultId; }"
-          >
-            <option v-for="f in SANDBOX_FAULT_OPTIONS" :key="f.id" :value="f.id">
-              {{ f.label }}
-            </option>
-          </select>
-        </div>
-
-        <!-- Theme & Reset -->
-        <button
-          type="button"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          @click="toggleTheme"
-        >
-          Theme: {{ hostConfig.theme === 'dark' ? 'Dark' : 'Light' }}
-        </button>
-
-        <!-- Breakpoint Toggle -->
-        <div class="flex items-center gap-1.5">
-          <label class="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition"
-            :class="
-              breakpointEnabled
-                ? 'border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-200'
-                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-            "
-            title="Tạm dừng lệnh miniapp_to_host trước khi Host xử lý để sửa payload hoặc giả lập response"
-          >
-            <input v-model="breakpointEnabled" type="checkbox" class="rounded" />
-            <span>Breakpoint</span>
-          </label>
-          <input
-            v-if="breakpointEnabled"
-            v-model="breakpointFilter"
-            type="text"
-            placeholder="Mọi lệnh (hoặc make_call,host_fetch)"
-            class="w-44 rounded-lg border border-amber-300 bg-white px-2 py-1 font-mono text-[10.5px] text-slate-800 dark:border-amber-500/40 dark:bg-slate-800 dark:text-slate-200"
-          />
-        </div>
-
-        <button
-          type="button"
-          class="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          @click="resetHostSandbox"
-        >
-          <RotateCcw class="h-3 w-3" />
-          Reset Host
-        </button>
-      </div>
-
       <!-- Breakpoint Interceptor Banner -->
       <div
         v-if="pendingIntercept"
@@ -1196,405 +1074,55 @@ const WIRE_BADGE: Record<SandboxWireLogEntry['direction'], { label: string; cls:
       <!-- 3-Column Interactive Studio Grid -->
       <div class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 xl:grid-cols-12 xl:overflow-hidden">
         <!-- LEFT COLUMN (4 cols): Request Composer + Push Events -->
-        <div data-studio-tour="composer-col" class="flex min-h-0 flex-col gap-3 xl:col-span-4">
-          <div class="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/75">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-900 dark:text-slate-100">
-                Mini App → Host (Gửi lệnh &amp; Test Input)
-                <span
-                  title="Chọn hàm/action Mini App gọi lên Host, thử bấm Mẫu lỗi để xem validation của Native"
-                  class="inline-flex cursor-help items-center text-slate-400 hover:text-cyan-500 dark:text-slate-500 dark:hover:text-cyan-300"
-                >
-                  <HelpCircle class="h-3 w-3" />
-                </span>
-              </span>
-              <div class="flex items-center gap-1">
-                <button
-                  type="button"
-                  class="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
-                  @click="selectCommand(selectedMethod, false)"
-                >
-                  Mẫu chuẩn
-                </button>
-                <button
-                  type="button"
-                  class="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
-                  @click="selectCommand(selectedMethod, true)"
-                >
-                  Mẫu lỗi
-                </button>
-              </div>
-            </div>
-
-            <select
-              :value="selectedMethod"
-              class="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-cyan-300"
-              @change="selectCommand(($event.target as HTMLSelectElement).value)"
-            >
-              <optgroup label="Lệnh chuẩn của App này">
-                <option v-for="cmd in appSpecificCommands" :key="cmd.method" :value="cmd.method">
-                  {{ cmd.method }} — {{ cmd.title }}
-                </option>
-              </optgroup>
-              <optgroup v-if="extraCommands.length > 0" label="Tất cả lệnh Core / Host khác">
-                <option v-for="cmd in extraCommands" :key="cmd.method" :value="cmd.method">
-                  {{ cmd.method }} — {{ cmd.title }}
-                </option>
-              </optgroup>
-            </select>
-
-            <p class="mt-1.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
-              {{ activeCommandSpec.summary }}
-            </p>
-
-            <!-- Compact schema tags -->
-            <div v-if="activeCommandSpec.requestSchema.length > 0" class="mt-2 flex flex-wrap gap-1">
-              <span
-                v-for="field in activeCommandSpec.requestSchema"
-                :key="field.name"
-                :title="field.description"
-                class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-              >
-                {{ field.name }}{{ field.required ? '*' : '' }}: {{ field.type }}
-              </span>
-            </div>
-
-            <div class="mt-2 flex min-h-[130px] flex-1 flex-col">
-              <textarea
-                v-model="requestJsonText"
-                spellcheck="false"
-                class="min-h-[130px] w-full flex-1 rounded-lg border border-slate-300 bg-[#0b1120] p-2.5 font-mono text-xs text-cyan-100 focus:border-cyan-500 focus:outline-none dark:border-slate-700"
-              />
-              <p v-if="!parsedRequest.valid" class="mt-1 text-[11px] font-medium text-rose-500">
-                JSON lỗi: {{ parsedRequest.error }}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              :disabled="!parsedRequest.valid"
-              class="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
-              @click="runSelectedCommand"
-            >
-              <Send class="h-3.5 w-3.5" />
-              Gửi lên Host ({{ hostConfig.platform === 'ios' ? 'WKWebView' : 'VbMABridge' }})
-            </button>
-          </div>
-
-          <!-- Host Push Events Trigger Box -->
-          <div class="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/75">
-            <div class="flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">
-              <Zap class="h-3.5 w-3.5" />
-              Host → Mini App (Bắn Push Event giả lập)
-              <span
-                title="Giả lập sự kiện 1 chiều Native chủ động đẩy xuống onEvent(...) của Mini App (và đẩy thẳng vào Iframe nếu đang nối localhost)"
-                class="inline-flex cursor-help items-center text-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-200"
-              >
-                <HelpCircle class="h-3 w-3" />
-              </span>
-            </div>
-            <p class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-              Giả lập Native chủ động đẩy sự kiện xuống WebView <code class="font-mono">onEvent(...)</code>:
-            </p>
-            <div class="mt-2 flex flex-wrap gap-1.5">
-              <button
-                v-for="evt in contract.incomingEvents"
-                :key="evt.eventName"
-                type="button"
-                class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2 py-1 font-mono text-[10px] font-semibold text-indigo-800 transition hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
-                @click="firePushEvent(evt.eventName, evt.samplePayload)"
-              >
-                <Play class="h-2.5 w-2.5" />
-                {{ evt.eventName }}
-              </button>
-            </div>
-          </div>
-        </div>
+        <StudioCommandBuilderPane
+          v-model:request-json-text="requestJsonText"
+          :platform="hostConfig.platform"
+          :selected-method="selectedMethod"
+          :app-specific-commands="appSpecificCommands"
+          :extra-commands="extraCommands"
+          :active-command-spec="activeCommandSpec"
+          :parsed-request-valid="parsedRequest.valid"
+          :parsed-request-error="parsedRequest.error"
+          :incoming-events="contract.incomingEvents"
+          @select-command="selectCommand"
+          @run-command="runSelectedCommand"
+          @fire-push-event="firePushEvent"
+        />
 
         <!-- CENTER COLUMN (4 cols): Live Wire Console + Frame Inspector -->
-        <div data-studio-tour="console-col" class="flex min-h-0 flex-col gap-3 xl:col-span-4">
-          <!-- Wire Console Log -->
-          <div class="flex min-h-[180px] flex-1 flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/75">
-            <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
-              <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-900 dark:text-slate-100">
-                Live Wire ({{ wireLogs.length }})
-                <span
-                  title="Bấm bất kỳ dòng TX / NATIVE / RX nào để soi payload JSON, xuất/nhập phiên JSON hoặc replay"
-                  class="inline-flex cursor-help items-center text-slate-400 hover:text-cyan-500 dark:text-slate-500 dark:hover:text-cyan-300"
-                >
-                  <HelpCircle class="h-3 w-3" />
-                </span>
-              </span>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <input
-                  ref="importFileRef"
-                  type="file"
-                  accept="application/json,.json"
-                  class="hidden"
-                  @change="handleImportWireSession"
-                />
-                <button
-                  type="button"
-                  title="Nhập file phiên Wire Log (.json) để xem & Replay"
-                  class="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  @click="triggerImportWireSession"
-                >
-                  <Upload class="h-2.5 w-2.5" />
-                  Nhập
-                </button>
-                <button
-                  type="button"
-                  :disabled="wireLogs.length === 0"
-                  title="Copy phiên JSON (đã che token)"
-                  class="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  @click="copyWireSessionJson"
-                >
-                  <Copy class="h-2.5 w-2.5" />
-                  Copy
-                </button>
-                <button
-                  type="button"
-                  :disabled="wireLogs.length === 0"
-                  title="Tải file phiên Wire Log (.json)"
-                  class="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  @click="exportWireSessionJson"
-                >
-                  <Download class="h-2.5 w-2.5" />
-                  .json
-                </button>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-rose-500 dark:text-slate-400"
-                  @click="wireLogs = []; selectedLogId = null; exitReplayMode()"
-                >
-                  <Trash2 class="h-3 w-3" />
-                  Xoá
-                </button>
-              </div>
-            </div>
-
-            <div
-              v-if="replaySession"
-              class="flex flex-wrap items-center justify-between gap-1.5 border-b border-cyan-200 bg-cyan-50/80 px-3 py-1.5 text-[10.5px] text-cyan-950 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200"
-            >
-              <div class="flex items-center gap-1.5">
-                <span class="font-bold">Replay: {{ replaySession.appId }}</span>
-                <button
-                  type="button"
-                  class="rounded border border-cyan-300 bg-white p-0.5 dark:border-cyan-500/40 dark:bg-slate-900"
-                  @click="stepReplayFrame(-1)"
-                >
-                  <ChevronLeft class="h-3 w-3" />
-                </button>
-                <span class="font-mono">{{ replayStepIndex + 1 }}/{{ wireLogs.length }}</span>
-                <button
-                  type="button"
-                  class="rounded border border-cyan-300 bg-white p-0.5 dark:border-cyan-500/40 dark:bg-slate-900"
-                  @click="stepReplayFrame(1)"
-                >
-                  <ChevronRight class="h-3 w-3" />
-                </button>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded bg-cyan-600 px-2 py-0.5 font-semibold text-white hover:bg-cyan-500"
-                  @click="runReplayEngineComparison"
-                >
-                  <PlaySquare class="h-3 w-3" />
-                  Chạy lại Engine
-                </button>
-                <span v-if="replaySummary" class="font-mono font-bold">
-                  Khớp {{ replaySummary.matchedCount }}/{{ replaySummary.totalCommands }}
-                </span>
-                <button
-                  type="button"
-                  class="rounded p-0.5 hover:bg-cyan-200/70 dark:hover:bg-cyan-500/30"
-                  @click="exitReplayMode"
-                >
-                  <X class="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-
-            <div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
-              <p v-if="wireLogs.length === 0" class="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                Bấm <strong>Gửi lên Host</strong> hoặc dùng nút trên <strong>Mock Phone</strong> để xem packet chạy qua Bridge.
-              </p>
-
-              <button
-                v-for="frame in wireLogs"
-                :key="frame.id"
-                type="button"
-                class="flex w-full flex-col gap-0.5 rounded-lg border p-2 text-left transition"
-                :class="
-                  selectedWireFrame?.id === frame.id
-                    ? 'border-cyan-400 bg-cyan-50/60 dark:border-cyan-500/60 dark:bg-cyan-500/10'
-                    : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/50 dark:hover:border-slate-700'
-                "
-                @click="selectedLogId = frame.id"
-              >
-                <div class="flex items-center justify-between gap-1.5">
-                  <span class="rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold" :class="WIRE_BADGE[frame.direction].cls">
-                    {{ WIRE_BADGE[frame.direction].label }}
-                  </span>
-                  <span class="font-mono text-[10px] font-bold text-slate-800 dark:text-slate-200">
-                    {{ frame.methodOrEvent }}
-                  </span>
-                  <span
-                    class="ml-auto rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase"
-                    :class="
-                      frame.status === 'ok'
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                        : frame.status === 'pending'
-                          ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300'
-                          : 'bg-rose-500/20 text-rose-600 dark:text-rose-300'
-                    "
-                  >
-                    {{ frame.status }}
-                  </span>
-                </div>
-                <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                  <span class="truncate font-mono">{{ frame.channel }}</span>
-                  <span class="shrink-0 font-mono">{{ frame.timestamp }}</span>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <!-- 3-Tab Frame Inspector -->
-          <div class="flex min-h-[210px] flex-1 flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/75">
-            <div class="flex items-center gap-1 border-b border-slate-200 px-3 py-1.5 dark:border-slate-800">
-              <button
-                type="button"
-                class="rounded-md px-2 py-1 text-[11px] font-semibold transition"
-                :class="
-                  inspectorTab === 'response'
-                    ? 'bg-slate-900 text-white dark:bg-cyan-500/20 dark:text-cyan-300'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                "
-                @click="inspectorTab = 'response'"
-              >
-                Response &amp; Wire JSON
-              </button>
-              <button
-                type="button"
-                class="rounded-md px-2 py-1 text-[11px] font-semibold transition"
-                :class="
-                  inspectorTab === 'sdk'
-                    ? 'bg-slate-900 text-white dark:bg-cyan-500/20 dark:text-cyan-300'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                "
-                @click="inspectorTab = 'sdk'"
-              >
-                Code @vbotma/sdk
-              </button>
-              <button
-                type="button"
-                class="rounded-md px-2 py-1 text-[11px] font-semibold transition"
-                :class="
-                  inspectorTab === 'native'
-                    ? 'bg-slate-900 text-white dark:bg-cyan-500/20 dark:text-cyan-300'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                "
-                @click="inspectorTab = 'native'"
-              >
-                Host Native iOS/Android
-              </button>
-            </div>
-
-            <div class="min-h-0 flex-1 overflow-y-auto p-3">
-              <!-- Inspector 1: JSON -->
-              <div v-if="inspectorTab === 'response'" class="space-y-2">
-                <div
-                  v-if="lastResult?.parityAlertNote"
-                  class="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
-                >
-                  <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{{ lastResult.parityAlertNote }}</span>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                  <span class="font-mono font-semibold text-slate-500 dark:text-slate-400">
-                    {{ selectedWireFrame ? selectedWireFrame.methodOrEvent : activeCommandSpec.method }}
-                  </span>
-                  <div class="flex items-center gap-1.5">
-                    <button
-                      v-if="canRecordSelectedWireMock"
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
-                      title="Lưu kết quả host_fetch này thành Mock Rule dùng lại"
-                      @click="recordSelectedWireToMock"
-                    >
-                      <Webhook class="h-2.5 w-2.5" />
-                      + Lưu Mock Rule
-                    </button>
-                    <button
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                      @click="copyValue('inspect-json', inspectedJsonString, 'Wire JSON')"
-                    >
-                      <Copy class="h-2.5 w-2.5" />
-                      Copy
-                    </button>
-                  </div>
-                </div>
-                <JsonCodeBlock :code="inspectedJsonString" />
-              </div>
-
-              <!-- Inspector 2: SDK Snippet -->
-              <div v-else-if="inspectorTab === 'sdk'" class="space-y-2">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="font-semibold text-cyan-700 dark:text-cyan-300">Copy vào project Mini App Web:</span>
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                    @click="copyValue('inspect-sdk', inspectedSdkSnippet, 'Code SDK')"
-                  >
-                    <Copy class="h-2.5 w-2.5" />
-                    Copy Code
-                  </button>
-                </div>
-                <pre class="overflow-x-auto rounded-lg border border-slate-800 bg-[#0b1120] p-2.5 font-mono text-[11px] leading-relaxed text-cyan-100"><code>{{ inspectedSdkSnippet }}</code></pre>
-              </div>
-
-              <!-- Inspector 3: Native Traces -->
-              <div v-else class="space-y-2 text-xs">
-                <div class="rounded-lg border border-indigo-200 bg-indigo-50/60 p-2.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
-                  <div class="flex items-center gap-1 text-[10px] font-bold text-indigo-700 uppercase dark:text-indigo-300">
-                    <Cpu class="h-3 w-3" />
-                    iOS Swift Handler
-                  </div>
-                  <code class="mt-1 block font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100">
-                    {{ lastResult?.nativeIosTrace.fn ?? activeCommandSpec.iosHandler }}
-                  </code>
-                  <p v-if="lastResult" class="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                    {{ lastResult.nativeIosTrace.detail }}
-                  </p>
-                </div>
-
-                <div class="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-                  <div class="flex items-center gap-1 text-[10px] font-bold text-emerald-700 uppercase dark:text-emerald-300">
-                    <Cpu class="h-3 w-3" />
-                    Android Kotlin Handler
-                  </div>
-                  <code class="mt-1 block font-mono text-[11px] font-bold text-slate-900 dark:text-slate-100">
-                    {{ lastResult?.nativeAndroidTrace.fn ?? activeCommandSpec.androidHandler }}
-                  </code>
-                  <p v-if="lastResult" class="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                    {{ lastResult.nativeAndroidTrace.detail }}
-                  </p>
-                </div>
-
-                <div
-                  v-if="lastResult?.parityAlertNote || activeCommandSpec.parityNote"
-                  class="rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
-                >
-                  <strong>Cảnh báo Parity:</strong> {{ lastResult?.parityAlertNote ?? activeCommandSpec.parityNote }}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <StudioWireInspectorPane
+          v-model:selected-log-id="selectedLogId"
+          v-model:inspector-tab="inspectorTab"
+          v-model:export-bundle-redact="exportBundleRedact"
+          v-model:export-unredacted-confirmed="exportUnredactedConfirmed"
+          :wire-logs="wireLogs"
+          :selected-wire-frame="selectedWireFrame"
+          :active-command-spec="activeCommandSpec"
+          :last-result="lastResult"
+          :inspected-json-string="inspectedJsonString"
+          :inspected-sdk-snippet="inspectedSdkSnippet"
+          :can-record-selected-wire-mock="canRecordSelectedWireMock"
+          :export-bundle-open="exportBundleOpen"
+          :pending-imported-mock-rules="pendingImportedMockRules"
+          :replay-session="replaySession"
+          :replay-summary="replaySummary"
+          :replay-step-index="replayStepIndex"
+          @import-wire-session="handleImportWireSession"
+          @import-repro-bundle="handleImportReproBundle"
+          @toggle-export-repro-bundle="openExportReproBundle"
+          @download-repro-bundle="downloadReproBundle"
+          @copy-wire-session="copyWireSessionJson"
+          @copy-bug-report="copyBugReportMarkdown"
+          @export-wire-session="exportWireSessionJson"
+          @clear-wire-logs="wireLogs = []; selectedLogId = null; lastResult = null; exitReplayMode()"
+          @confirm-apply-imported-mock-rules="confirmApplyImportedMockRules"
+          @dismiss-imported-mock-rules="dismissImportedMockRules"
+          @step-replay-frame="stepReplayFrame"
+          @run-replay-engine-comparison="runReplayEngineComparison"
+          @exit-replay-mode="exitReplayMode"
+          @record-mock-rule="recordSelectedWireToMock"
+          @copy-value="copyValue"
+        />
 
         <!-- RIGHT COLUMN (4 cols): Mock Phone UI & Localhost Iframe -->
         <div class="flex min-h-[480px] flex-col xl:col-span-4 xl:min-h-0">
@@ -1605,11 +1133,14 @@ const WIRE_BADGE: Record<SandboxWireLogEntry['direction'], { label: string; cls:
             :state="hostState"
             :launch-hash="launchHash"
             :launch-params-obj="launchParamsObj"
+            :default-dev-url="activeDefaultDevUrl"
             @send-command="runDirectCommand"
             @resolve-hotline="handleResolveHotline"
             @resolve-closing-modal="handleResolveClosingModal"
             @hangup-call="handleHangupCall"
             @iframe-incoming="runDirectCommand"
+            @pop-child-app="handlePopChildApp"
+            @native-back="handleNativeBack"
           />
         </div>
       </div>
@@ -1836,197 +1367,17 @@ const WIRE_BADGE: Record<SandboxWireLogEntry['direction'], { label: string; cls:
     />
 
     <!-- VIEW 3: AUTOMATED BRIDGE CONTRACT TEST SUITE & LIVE COMPLIANCE -->
-    <div v-else class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/80">
-        <div>
-          <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Kiểm thử Chuẩn Hợp đồng Bridge — {{ contract.app.nameVi }} ({{ contract.app.id }})
-          </h3>
-          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Chạy tự động trên cả iOS &amp; Android (Lifecycle, 401 Refresh/Logout, RBAC 2 tầng, Bảo mật &amp; Custom Actions) + Đánh giá Live Iframe.
-          </p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500"
-            @click="runContractTestSuite"
-          >
-            <FlaskConical class="h-3.5 w-3.5" />
-            Chạy lại Test Suite
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            @click="downloadSuiteMarkdown"
-          >
-            <Download class="h-3.5 w-3.5" />
-            Biên bản (.md)
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            @click="downloadSuiteJson"
-          >
-            <FileJson class="h-3.5 w-3.5" />
-            Kết quả (.json)
-          </button>
-        </div>
-      </div>
-
-      <div v-if="suiteReport" class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-              Pass: {{ suiteReport.passed }}
-            </span>
-            <span class="rounded-full bg-amber-100 px-3 py-1 font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-              Cảnh báo Parity: {{ suiteReport.warnings }}
-            </span>
-            <span class="rounded-full bg-rose-100 px-3 py-1 font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-300">
-              Fail: {{ suiteReport.failed }}
-            </span>
-            <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-              ({{ suiteReport.durationMs }} ms)
-            </span>
-          </div>
-
-          <div class="flex flex-wrap gap-1">
-            <button
-              v-for="tab in [
-                { id: 'all', label: `Tất cả (${suiteReport.total})` },
-                { id: 'fail', label: `Fail (${suiteReport.failed})` },
-                { id: 'warning', label: `Parity (${suiteReport.warnings})` },
-                { id: 'pass', label: `Pass (${suiteReport.passed})` },
-              ] as const"
-              :key="tab.id"
-              type="button"
-              class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition"
-              :class="
-                suiteFilter === tab.id
-                  ? 'border-indigo-600 bg-indigo-600 text-white dark:border-cyan-500 dark:bg-cyan-500 dark:text-slate-950'
-                  : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-              "
-              @click="suiteFilter = tab.id"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-        </div>
-
-        <ul class="space-y-2">
-          <li
-            v-for="item in filteredSuiteResults"
-            :key="item.id"
-            class="rounded-xl border border-slate-200 bg-white p-3.5 text-xs dark:border-slate-800 dark:bg-slate-900/75"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span
-                  class="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase"
-                  :class="
-                    item.platform === 'ios'
-                      ? 'bg-slate-800 text-white'
-                      : 'bg-emerald-600 text-white'
-                  "
-                >
-                  {{ item.platform }}
-                </span>
-                <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:bg-slate-800 dark:text-cyan-300">
-                  {{ item.method }}
-                </code>
-                <span class="font-bold text-slate-900 dark:text-slate-100">
-                  {{ item.title }}
-                </span>
-              </div>
-
-              <span
-                class="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase"
-                :class="
-                  item.status === 'pass'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                    : item.status === 'warning'
-                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                      : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
-                "
-              >
-                {{ item.status === 'warning' ? 'PARITY WARN' : item.status }}
-              </span>
-            </div>
-
-            <div class="mt-2 grid gap-2 text-[11px] sm:grid-cols-2">
-              <div class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-slate-600 dark:bg-slate-950/60 dark:text-slate-300">
-                <strong>Kỳ vọng:</strong> {{ item.expectedSummary }}
-              </div>
-              <div class="rounded-lg bg-slate-50 px-2.5 py-1.5 text-slate-600 dark:bg-slate-950/60 dark:text-slate-300">
-                <strong>Thực tế:</strong> {{ item.actualSummary }}
-              </div>
-            </div>
-            <p
-              v-if="item.parityNote"
-              class="mt-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300"
-            >
-              ⚠️ {{ item.parityNote }}
-            </p>
-          </li>
-        </ul>
-      </div>
-
-      <!-- Mode 2: Live Iframe Compliance -->
-      <div class="space-y-3 rounded-xl border border-cyan-200 bg-cyan-50/40 p-4 dark:border-cyan-500/30 dark:bg-cyan-500/10">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 class="text-xs font-bold text-cyan-950 uppercase dark:text-cyan-200">
-              Nghiệm thu Mini App thật đang nhúng qua Iframe (Live Wire Logs)
-            </h4>
-            <p class="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-              Tự động đối chiếu các lệnh Mini App localhost gửi lên trong tab Sandbox hiện tại ({{ wireLogs.length }} frames).
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              class="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200"
-              @click="triggerQuickLiveFault('token_401_refresh_fail')"
-            >
-              Thử Fault 401 Logout
-            </button>
-            <button
-              type="button"
-              class="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-900 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200"
-              @click="triggerQuickLiveFault('rbac_denied')"
-            >
-              Thử Fault RBAC 403
-            </button>
-          </div>
-        </div>
-
-        <ul class="grid gap-2 sm:grid-cols-2">
-          <li
-            v-for="chk in liveComplianceChecks"
-            :key="chk.id"
-            class="rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900/90"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-slate-900 dark:text-slate-100">{{ chk.title }}</span>
-              <span
-                class="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase"
-                :class="
-                  chk.status === 'pass'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                    : chk.status === 'warning'
-                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                      : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300'
-                "
-              >
-                {{ chk.status }}
-              </span>
-            </div>
-            <p class="mt-1 text-[11px] text-slate-600 dark:text-slate-300">{{ chk.detail }}</p>
-          </li>
-        </ul>
-      </div>
-    </div>
+    <StudioTestSuitePane
+      v-else
+      :app-name-vi="contract.app.nameVi"
+      :app-id="contract.app.id"
+      :suite-report="suiteReport"
+      :live-compliance-checks="liveComplianceChecks"
+      :wire-logs-count="wireLogs.length"
+      @run-suite="runContractTestSuite"
+      @download-markdown="downloadSuiteMarkdown"
+      @download-json="downloadSuiteJson"
+      @trigger-quick-live-fault="triggerQuickLiveFault"
+    />
   </div>
 </template>

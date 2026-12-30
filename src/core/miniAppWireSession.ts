@@ -72,33 +72,139 @@ export interface WireReplaySummary {
   items: WireReplayItem[];
 }
 
-const SENSITIVE_KEY_RE = /(token|authorization|secret|password|refresh_key|cookie|session_key)/i;
+const REDACTED_VALUE = '[REDACTED]';
+const TRUNCATED_VALUE = '[TRUNCATED]';
+const CIRCULAR_VALUE = '[CIRCULAR]';
+const MAX_REDACT_DEPTH = 8;
 
-function maskTokenString(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.length <= 8) return '***';
-  return `${trimmed.slice(0, 4)}***${trimmed.slice(-4)}`;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const SENSITIVE_KEY_EXACT = new Set([
+  'authorization',
+  'proxyauthorization',
+  'authheader',
+  'bearer',
+  'credential',
+  'accesstoken',
+  'refreshtoken',
+  'idtoken',
+  'token',
+  'apikey',
+  'xapikey',
+  'cookie',
+  'setcookie',
+  'secret',
+  'password',
+  'session',
+  'sessionkey',
+  'refreshkey',
+  'otp',
+  'passcode',
+  'privatekey',
+]);
+
+const SENSITIVE_KEY_SUBSTRING_RE =
+  /(authorization|authheader|bearer|credential|token|apikey|cookie|secret|password|passcode|privatekey|session|otp|refreshkey)/i;
+
+const QUERY_PARAM_SECRET_RE =
+  /(^|[?&#])(access_token|refresh_token|id_token|token|api_key|apikey|client_secret|session_id|otp_code|auth_token|sig|signature|secret|password|otp|refreshToken|accessToken|idToken|apiKey|passcode)=([^&#\s]*)/gi;
+const INLINE_HEADER_SECRET_RE =
+  /(cookie|set-cookie|x-api-key|authorization|proxy-authorization)\s*:\s*([^\r\n;]+)/gi;
+const BEARER_TOKEN_RE = /\b(Bearer)\s+[A-Za-z0-9._~+/-]+=*/gi;
+const BASIC_TOKEN_RE = /\b(Basic)\s+[A-Za-z0-9+/=._-]+/gi;
+const JWT_RE = /\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+const VBT_TOKEN_RE = /\bvbt_[A-Za-z0-9._-]{6,}/gi;
+
+function normalizeKey(rawKey: string): string {
+  return rawKey
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
-export function redactSensitivePayload(input: unknown, depth = 0): unknown {
-  if (depth > 8 || input === null || input === undefined) return input;
-  if (Array.isArray(input)) {
-    return input.map((item) => redactSensitivePayload(item, depth + 1));
+function isSensitiveKey(rawKey: string): boolean {
+  const normalized = normalizeKey(rawKey);
+  if (!normalized) return false;
+  if (SENSITIVE_KEY_EXACT.has(normalized)) return true;
+  return SENSITIVE_KEY_SUBSTRING_RE.test(normalized);
+}
+
+function scrubSensitiveString(raw: string, depth: number, seen: WeakSet<object>): string {
+  if (depth > MAX_REDACT_DEPTH) return TRUNCATED_VALUE;
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+  ) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        const redactedNested = redactSensitivePayload(parsed, depth + 1, seen);
+        return JSON.stringify(redactedNested);
+      }
+      if (typeof parsed === 'string') {
+        const redactedInner = scrubSensitiveString(parsed, depth + 1, seen);
+        return JSON.stringify(redactedInner);
+      }
+    } catch {
+      // Not valid JSON; fall through to pattern scrubbing
+    }
   }
-  if (typeof input === 'object') {
+
+  return raw
+    .replace(QUERY_PARAM_SECRET_RE, `$1$2=${REDACTED_VALUE}`)
+    .replace(INLINE_HEADER_SECRET_RE, `$1: ${REDACTED_VALUE}`)
+    .replace(BEARER_TOKEN_RE, `$1 ${REDACTED_VALUE}`)
+    .replace(BASIC_TOKEN_RE, `$1 ${REDACTED_VALUE}`)
+    .replace(JWT_RE, REDACTED_VALUE)
+    .replace(VBT_TOKEN_RE, REDACTED_VALUE);
+}
+
+export function redactSensitivePayload(
+  input: unknown,
+  depth = 0,
+  seen: WeakSet<object> = new WeakSet<object>(),
+): unknown {
+  if (depth > MAX_REDACT_DEPTH) return TRUNCATED_VALUE;
+  if (input === null || input === undefined) return input;
+  if (typeof input === 'string') {
+    return scrubSensitiveString(input, depth, seen);
+  }
+  if (typeof input !== 'object') return input;
+
+  const objRef = input as object;
+  if (seen.has(objRef)) return CIRCULAR_VALUE;
+  seen.add(objRef);
+
+  try {
+    if (Array.isArray(input)) {
+      return input.map((item) => redactSensitivePayload(item, depth + 1, seen));
+    }
+    const record = input as Record<string, unknown>;
+    const pairName =
+      typeof record.name === 'string'
+        ? record.name
+        : typeof record.key === 'string'
+          ? record.key
+          : null;
+    const redactPairValue =
+      pairName !== null && isSensitiveKey(pairName) && Object.hasOwn(record, 'value');
+
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
-      if (SENSITIVE_KEY_RE.test(k) && typeof v === 'string') {
-        out[k] = maskTokenString(v);
-      } else if (k.toLowerCase() === 'headers' && v && typeof v === 'object') {
-        out[k] = redactSensitivePayload(v, depth + 1);
+    for (const [k, v] of Object.entries(record)) {
+      if (DANGEROUS_KEYS.has(k)) continue;
+      if (isSensitiveKey(k) || (redactPairValue && k === 'value')) {
+        out[k] = REDACTED_VALUE;
       } else {
-        out[k] = redactSensitivePayload(v, depth + 1);
+        out[k] = redactSensitivePayload(v, depth + 1, seen);
       }
     }
     return out;
+  } finally {
+    seen.delete(objRef);
   }
-  return input;
 }
 
 export function buildWireSessionObject(
@@ -116,7 +222,7 @@ export function buildWireSessionObject(
       rolePreset: config.rolePreset,
       theme: config.theme,
       fault: config.fault,
-      apiBaseUrl: config.apiBaseUrl,
+      apiBaseUrl: redactSensitivePayload(config.apiBaseUrl) as string,
       projectCode: config.projectCode,
       userId: config.userId,
       defaultHotline: config.defaultHotline,
@@ -124,7 +230,11 @@ export function buildWireSessionObject(
     },
     wireLogs: logs.map((entry) => ({
       ...entry,
+      channel: redactSensitivePayload(entry.channel) as string,
       payload: redactSensitivePayload(entry.payload) as Record<string, unknown>,
+      ...(entry.note !== undefined
+        ? { note: redactSensitivePayload(entry.note) as string }
+        : {}),
     })),
     ...(testSummary ? { testSummary } : {}),
   };

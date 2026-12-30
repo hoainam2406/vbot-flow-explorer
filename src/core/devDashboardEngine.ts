@@ -1,10 +1,34 @@
 // src/core/devDashboardEngine.ts
+import { auditMediaCoverage, type MediaCoverageItem } from './auditSyncEngine';
 import { buildFlatManageableNodes, type FlatManageableNode } from './bulkNodeManager';
+import {
+  collectFlowCodeRefsIndex,
+  computeCodebaseCoverage,
+} from './codebaseNavigatorEngine';
 import type { DevWorkboardState, DevWorkboardTask } from './devWorkboardStore';
 import { findNodeById, getNodeDisplayLabel } from './graphEngine';
 import { extractParityReport, type ParityItem } from './parityAnalyzer';
 import type { ParityTriageStatus } from './vbotWorkTemplates';
+import type { CodebaseRegistryFile } from '../data/codebaseSchema';
 import type { FlowNodeData, MergedFlowDataset } from '../data/schema';
+
+export interface DevDashboardMediaCoverage {
+  present: number;
+  total: number;
+  missing: number;
+  percent: number;
+  missingItems: MediaCoverageItem[];
+}
+
+export interface DevDashboardCodebaseCoverage {
+  covered: number;
+  total: number;
+  percent: number;
+  iosCovered: number;
+  iosTotal: number;
+  androidCovered: number;
+  androidTotal: number;
+}
 
 export interface DevDashboardSummary {
   branchLabel: string;
@@ -20,6 +44,8 @@ export interface DevDashboardSummary {
     activeWorkboardTasks: number;
     linkedTaskNodes: number;
   };
+  mediaCoverage: DevDashboardMediaCoverage;
+  codebaseCoverage: DevDashboardCodebaseCoverage | null;
   parityQueues: {
     ios: ParityItem[];
     android: ParityItem[];
@@ -44,6 +70,8 @@ export function buildDevDashboardSummary(
     workboard?: Pick<DevWorkboardState, 'tasks'>;
     parityTriageMap?: Record<string, ParityTriageStatus>;
     referenceDate?: string;
+    existingMediaPaths?: readonly string[];
+    codebaseRegistry?: CodebaseRegistryFile | null;
   },
 ): DevDashboardSummary {
   const flatNodes = buildFlatManageableNodes(dataset, {
@@ -117,6 +145,38 @@ export function buildDevDashboardSummary(
 
   const openTasks = (options?.workboard?.tasks ?? []).filter((t) => t.status !== 'done');
 
+  const mediaReport = auditMediaCoverage(
+    dataset,
+    options?.existingMediaPaths ?? dataset.existingMediaPaths ?? [],
+  );
+  const mediaCoverage: DevDashboardMediaCoverage = {
+    present: mediaReport.present,
+    total: mediaReport.total,
+    missing: mediaReport.missing,
+    percent:
+      mediaReport.total === 0 ? 100 : Math.round((mediaReport.present / mediaReport.total) * 100),
+    missingItems: mediaReport.items.filter((item) => !item.exists),
+  };
+
+  let codebaseCoverage: DevDashboardCodebaseCoverage | null = null;
+  if (options?.codebaseRegistry) {
+    const cov = computeCodebaseCoverage(options.codebaseRegistry, dataset);
+    const allRefs = collectFlowCodeRefsIndex(dataset);
+    const iosTotal = allRefs.filter((r) => r.platform === 'ios').length;
+    const iosUnclassified = cov.unclassifiedRefs.filter((r) => r.platform === 'ios').length;
+    const androidTotal = allRefs.filter((r) => r.platform === 'android').length;
+    const androidUnclassified = cov.unclassifiedRefs.filter((r) => r.platform === 'android').length;
+    codebaseCoverage = {
+      covered: cov.flowClassifiedCount,
+      total: cov.flowCodeRefTotal,
+      percent: cov.coveragePercent,
+      iosCovered: Math.max(0, iosTotal - iosUnclassified),
+      iosTotal,
+      androidCovered: Math.max(0, androidTotal - androidUnclassified),
+      androidTotal,
+    };
+  }
+
   return {
     branchLabel: dataset.app.techBranch ?? 'Nam-dev',
     totals: {
@@ -131,6 +191,8 @@ export function buildDevDashboardSummary(
       activeWorkboardTasks: openTasks.length,
       linkedTaskNodes,
     },
+    mediaCoverage,
+    codebaseCoverage,
     parityQueues: {
       ios: sortQueue(iosQueue),
       android: sortQueue(androidQueue),
@@ -153,7 +215,14 @@ export function exportDevDashboardMarkdown(summary: DevDashboardSummary): string
     `- **Parity cần chú ý:** ${summary.totals.parityActionNeeded} \`action_needed\` · ${summary.totals.parityLogicDiff} \`logic_diff\``,
     `- **Trạng thái Node:** ${summary.totals.wipCount} WIP · ${summary.totals.needsReviewCount} Cần đối soát · ${summary.totals.staleCount} Quá hạn kiểm (>60 ngày)`,
     `- **Công việc đang theo dõi:** ${summary.totals.pinnedCount} node đang ghim · ${summary.totals.activeWorkboardTasks} task Workboard mở · ${summary.totals.linkedTaskNodes} node có link VBot Work`,
+    `- **Độ phủ Media:** ${summary.mediaCoverage.present}/${summary.mediaCoverage.total} (${summary.mediaCoverage.percent}%)${summary.mediaCoverage.missing > 0 ? ` · Thiếu ${summary.mediaCoverage.missing} ảnh/video` : ''}`,
   ];
+
+  if (summary.codebaseCoverage) {
+    lines.push(
+      `- **Độ phủ Codebase:** ${summary.codebaseCoverage.covered}/${summary.codebaseCoverage.total} (${summary.codebaseCoverage.percent}%) · iOS ${summary.codebaseCoverage.iosCovered}/${summary.codebaseCoverage.iosTotal} · Android ${summary.codebaseCoverage.androidCovered}/${summary.codebaseCoverage.androidTotal}`,
+    );
+  }
 
   const appendQueue = (title: string, items: ParityItem[]) => {
     if (items.length === 0) return;

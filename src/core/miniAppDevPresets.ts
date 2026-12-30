@@ -15,10 +15,10 @@ function readPresetStore(): Record<string, string[]> {
   try {
     const raw = window.localStorage.getItem(MINIAPP_URL_PRESETS_STORAGE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object') return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out: Record<string, string[]> = {};
-    for (const [k, v] of Object.entries(parsed)) {
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
       if (Array.isArray(v)) {
         out[k] = v.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
       }
@@ -29,8 +29,13 @@ function readPresetStore(): Record<string, string[]> {
   }
 }
 
+export function loadSavedMiniAppUrlPresets(appId: string): string[] {
+  const store = readPresetStore();
+  return Object.hasOwn(store, appId) ? [...store[appId]] : [];
+}
+
 export function loadMiniAppUrlPresets(appId: string): string[] {
-  const saved = readPresetStore()[appId] ?? [];
+  const saved = loadSavedMiniAppUrlPresets(appId);
   const merged = new Set<string>([...saved, ...DEFAULT_LOCALHOST_PRESETS]);
   return [...merged];
 }
@@ -39,11 +44,15 @@ export function saveMiniAppUrlPreset(appId: string, rawUrl: string): string[] {
   const clean = rawUrl.trim();
   if (!clean) return loadMiniAppUrlPresets(appId);
   const store = readPresetStore();
-  const existing = store[appId] ?? [];
+  const existing = Object.hasOwn(store, appId) ? store[appId] : [];
   const next = [clean, ...existing.filter((u) => u !== clean)].slice(0, 8);
   store[appId] = next;
   if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.setItem(MINIAPP_URL_PRESETS_STORAGE_KEY, JSON.stringify(store));
+    try {
+      window.localStorage.setItem(MINIAPP_URL_PRESETS_STORAGE_KEY, JSON.stringify(store));
+    } catch {
+      // ignore storage quota or SecurityError
+    }
   }
   return loadMiniAppUrlPresets(appId);
 }

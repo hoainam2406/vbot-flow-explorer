@@ -12,7 +12,8 @@
         "call-marketing-template",
         "call-transfer",
         "call-controls",
-        "call-incall-miniapps"
+        "call-incall-miniapps",
+        "call-automation"
       ],
       "nodes": [
         {
@@ -80,15 +81,19 @@
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Gọi ra từ bàn phím số, danh bạ hoặc từ Mini App khách hàng; tự phân giải số máy lẻ thành viên/nhóm, chặn tự gọi chính mình và cho phép chọn đầu số Hotline hiển thị với người nghe.",
-            "tech": "iOS qua DialPadCallResolver + VPMAppService+CallOut / PrepareCallViewController / TelephoneSDK (PJSIP); Android qua DialPadCallResolver + NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity -> ChooseHotlineCallBottomSheet -> VBotPhone.startOutgoingCall (PJSIP). Cả 2 HĐH đều chuẩn hóa/làm sạch chuỗi SIP trước khi quay số."
+            "overview": "Gọi ra từ bàn phím số (có tìm khách hàng & thành viên), danh bạ hoặc từ Mini App; kiểm tra lịch giờ gọi ra, làm mới đầu số Hotline khả dụng, phân giải máy lẻ và chặn tự gọi chính mình.",
+            "tech": "iOS qua DialPadCallResolver + VPMAppService+CallOut / PrepareCallViewController / TelephoneSDK (PJSIP); Android qua DialPadCallResolver + NumberPadActivity -> UtilsKotlin.createCall -> CreateCallActivity -> ChooseHotlineCallBottomSheet -> VBotPhone.startOutgoingCall (PJSIP). Cả 2 HĐH đều chuẩn hóa/làm sạch chuỗi SIP trước khi quay số. Cập nhật VbM-816/VbM-913 (CallableHotlineStore TTL 60s + HotlineCallScheduleHelper), VbM-786 (tìm khách hàng CRM + tab thành viên trên bàn phím số) và MiniAppCallRequestCoordinator (ACK ngay, single-flight lock)."
           },
           "techDetail": {
             "platformDiffNote": "Cả iOS (DialPadCallResolver.swift) và Android (DialPadCallResolver.kt) đã đồng bộ giải mã số máy lẻ thành viên/nhóm, chặn gọi cho chính mình (SelfMember), sửa lag tìm kiếm bàn phím và làm sạch target SIP trước khi gọi. Khác biệt còn lại ở tên hiển thị: iOS lưu suppliedCallerName cho mọi nguồn, Android chỉ gán CallModel.miniAppDisplayName cho Mini App & Autodial.",
             "codeRefs": [
               "VBot/Controller/NewController/CallVC/MainDialPad/DialPadCallResolver.swift",
               "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallOut.swift",
-              "VBot/Controller/NewController/CallVC/PrepareCallViewController.swift"
+              "VBot/Controller/NewController/CallVC/PrepareCallViewController.swift",
+              "VBot/Service/CallableHotlineStore.swift",
+              "VBot/Utils/Helper/HotlineCallScheduleHelper.swift",
+              "VBot/Service/MiniAppCallRequestCoordinator.swift",
+              "VBot/Controller/NewController/CallVC/MainDialPad/qSearchDialPadViewController.swift"
             ],
             "byPlatform": {
               "android": {
@@ -102,7 +107,11 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/NumberPadActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UtilsKotlin.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/CreateCallActivity.kt",
-                  "VBot-Android/vbotphonesdk/src/main/java/com/vpmedia/vbotphonesdk/VBotPhone.kt"
+                  "VBot-Android/vbotphonesdk/src/main/java/com/vpmedia/vbotphonesdk/VBotPhone.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CallableHotlineStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/HotlineCallScheduleHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppCallRequestCoordinator.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/SearchNumberPadActivity.kt"
                 ]
               }
             },
@@ -116,6 +125,10 @@
               "recommendation": "Cân nhắc thống nhất với PO rule hiển thị tên người nhận khi bấm gọi từ Danh bạ: ưu tiên tên trong danh bạ vừa bấm hay ưu tiên tên mới nhất từ CRM.",
               "fixTarget": "android"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -125,7 +138,7 @@
           "audience": "all",
           "summary": {
             "overview": "Cho phép nhân viên chọn Hotline, chọn kịch bản gọi tự động và điền các trường thông tin tùy chỉnh trước khi phát cuộc gọi marketing.",
-            "tech": "SelectCallTypeViewController điều hướng chọn gọi thường vs gọi với kịch bản tự động; SelectTemplateForCallViewController, SelectTemplateViewController và EditCustomFieldViewController xử lý chọn hotline, kịch bản và biến."
+            "tech": "SelectCallTypeViewController điều hướng chọn gọi thường vs gọi với kịch bản tự động; SelectTemplateForCallViewController, SelectTemplateViewController và EditCustomFieldViewController xử lý chọn hotline, kịch bản và biến. Kiểm tra độ mới Hotline khả dụng qua CallableHotlineStore trước khi khởi tạo cuộc gọi theo mẫu (VbM-913)."
           },
           "techDetail": {
             "codeRefs": [
@@ -156,7 +169,11 @@
           "relatedNodeIds": [
             "call-out-hotline",
             "hub-cat-autocall"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "call-transfer",
@@ -166,7 +183,7 @@
           "audience": "all",
           "summary": {
             "overview": "Khi đang đàm thoại, nhân viên có thể chuyển ngay cuộc gọi sang đồng nghiệp/số ngoài hoặc giữ máy khách để hỏi trước người nhận rồi mới bàn giao.",
-            "tech": "Cả iOS (VPMAppService.blindTransfer / phoneTransfer / attendedTransfer qua sendDTMFSequence delay 0.3s) và Android (CallForwardDTMFHelper qua vBotPhone.sendDTMF delay 300ms) đều chạy Blind (#1) & Attended (*2/*9/*1) thuần qua DTMF."
+            "tech": "Cả iOS (VPMAppService.blindTransfer / phoneTransfer / attendedTransfer qua sendDTMFSequence delay 0.3s) và Android (CallForwardDTMFHelper qua vBotPhone.sendDTMF delay 300ms) đều chạy Blind (#1) & Attended (*2/*9/*1) thuần qua DTMF. VbM-815: tích hợp phân trang GET /api/project/get-all-member-forward kèm key_search (ForwardMemberHelper.swift / .kt). Android đã cho phép chuyển tiếp tới thành viên bận hoặc ngoại tuyến giống iOS (f98bff8f)."
           },
           "media": [
             {
@@ -183,7 +200,8 @@
               "VBot/Service/VPMAppServiceEndpoints/VPMAppService+Linphone.swift",
               "VBot/Controller/CallVC/MainCallVC/CallOut/ConfirmAskForwardViewController.swift",
               "VBot/Controller/NewController/CallVC/ChildCallSelectMemberViewController.swift",
-              "VBot/Controller/CallVC/MainCallVC/CallOut/CCallOutDialForwardViewController.swift"
+              "VBot/Controller/CallVC/MainCallVC/CallOut/CCallOutDialForwardViewController.swift",
+              "VBot/Utils/Helper/ForwardMemberHelper.swift"
             ],
             "byPlatform": {
               "android": {
@@ -195,7 +213,8 @@
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/CallForwardDTMFHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/CallForwardBottomSheet.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/TransferCallBottomSheet.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/TransferCallBottomSheet.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ForwardMemberHelper.kt"
                 ]
               }
             },
@@ -208,7 +227,14 @@
               "explanation": "Hai nền tảng dùng cùng mã DTMF, nhưng khác luồng Attended Transfer: Android kết hợp WebSocket + FCM + polling 1000ms và tự gửi DTMF *2 khi người nhận bắt máy, còn iOS yêu cầu người dùng chủ động bấm Xác nhận (*9).",
               "recommendation": "Cân nhắc thống nhất với PO trải nghiệm Attended Transfer: nên tự nối máy khi người nhận bắt máy như Android hay giữ bước bấm Xác nhận an toàn như iOS.",
               "fixTarget": "tbd"
-            }
+            },
+            "apisOrEvents": [
+              "GET /api/project/get-all-member-forward (phân trang + key_search)"
+            ]
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -259,13 +285,14 @@
           "audience": "tech",
           "summary": {
             "overview": "4 Mini App chuyên biệt phục vụ thao tác trong cuộc gọi (Ghi chú, Gắn thẻ, Chuyển tiếp, Thêm thành viên); trên phiên bản hiện tại các thao tác này đang chạy trực tiếp bằng giao diện Native.",
-            "tech": "Android MiniAppHelper lọc bỏ 4 inCallOnlyMiniApps (vb-ma-call-note, vb-ma-call-tag, vb-ma-call-transfer, vb-ma-call-add-member) khỏi FeatureFragment; iOS và Android trên nhánh Nam-dev đều chưa đăng ký CallActionBridgeHelper.SUPPORTED_ACTIONS và xử lý nút trong cuộc gọi hoàn toàn bằng Native UI + DTMF."
+            "tech": "Trên nhánh Nam-dev, cả 4 nút Ghi chú, Nhãn, Chuyển tiếp và Thêm thành viên trên màn hình gọi chạy Native UI để tối ưu ổn định; riêng CallActionBridgeHelper giữ nguyên cầu nối cho chuyển tiếp/thêm thành viên và bổ sung action customer_created phục vụ Call Automation v2 (vb-ma-crm)."
           },
           "techDetail": {
             "platformDiffNote": "Android khai báo rõ tập inCallOnlyMiniApps trong MiniAppHelper.kt để ẩn khỏi Trang Tính năng; iOS không bật CallActionBridgeHelper trên Nam-dev.",
             "codeRefs": [
               "VBot/Service/MiniAppService.swift",
-              "VBot/Controller/NewController/CallVC/new/NewCallViewController.swift"
+              "VBot/Controller/NewController/CallVC/new/NewCallViewController.swift",
+              "VBot/Service/CallActionBridgeHelper.swift"
             ],
             "byPlatform": {
               "ios": {
@@ -279,7 +306,8 @@
                 "summary": "MiniAppHelper.inCallOnlyMiniApps lọc 4 app khỏi Hub; NewCallActivity & CallForwardBottomSheet dùng UI Native.",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/CallActionBridgeHelper.kt"
                 ]
               }
             },
@@ -298,7 +326,72 @@
             "call-controls",
             "call-transfer",
             "miniapp-list"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
+        },
+        {
+          "id": "call-automation",
+          "label": "Tự động hóa cuộc gọi (Ticket & CRM)",
+          "techLabel": "Call Automation v2 (Ticket & CRM · Multi-group Project Scope)",
+          "kind": "module",
+          "audience": "all",
+          "summary": {
+            "overview": "Tự động kiểm tra thông tin khách hàng và phiếu hỗ trợ theo cấu hình từng dự án trong và sau cuộc gọi, hỗ trợ thêm nhanh khách hàng mới hoặc ghi nhận phiếu xử lý kể cả khi bỏ lỡ cuộc gọi.",
+            "tech": "Đồng bộ 100% giữa iOS (CallAutomationCoordinator.swift) và Android (CallAutomationCoordinator.kt) theo đúng call.projectCode mà không đổi nhóm chính đang mở trên app. Chỉ xử lý 2 phân hệ Ticket (vb-ma-ticket) và CRM (vb-ma-crm), loại bỏ ToDo, hiển thị 2 nút động trên màn hình gọi và tự động quản lý Wrap-Up sau cuộc gọi."
+          },
+          "techDetail": {
+            "platformDiffNote": "Hai nền tảng dùng chung 1 máy trạng thái và tập quy tắc (CallAutomationRuleEngine); Android dùng CallAutomationHostActivity/CallAutomationUiDispatcher để tránh show BottomSheet trong cửa sổ PiP, iOS dùng CallAutomationCoordinator+UI và buildCallGridRows.",
+            "apisOrEvents": [
+              "GET /api/project/getProjectConfig?type=call.automation.v1",
+              "WebSocket event call.automation.v1",
+              "GET /api/module-ticket/ticket/checkExistPhone",
+              "POST /api/module-ticket/ticket/create",
+              "Host Action customer_created (từ vb-ma-crm)"
+            ],
+            "codeRefs": [
+              "VBot/Service/Automation/CallAutomationCoordinator.swift",
+              "VBot/Service/Automation/CallAutomationRuleEngine.swift",
+              "VBot/Service/Automation/CallAutomationConfigStore.swift",
+              "VBot/Service/Automation/CallAutomationEligibility.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "CallAutomationCoordinator quản lý CallAutomationSession theo callSessionId, gắn module token CRM/TICKET đúng projectCode cuộc gọi.",
+                "codeRefs": [
+                  "VBot/Service/Automation/CallAutomationCoordinator.swift",
+                  "VBot/Service/Automation/CallAutomationRuleEngine.swift",
+                  "VBot/Service/Automation/CallAutomationConfigStore.swift",
+                  "VBot/Service/Automation/CallAutomationEligibility.swift"
+                ]
+              },
+              "android": {
+                "summary": "CallAutomationCoordinator + CallAutomationUiDispatcher + CallAutomationHostActivity quản lý đa nhóm theo call.projectCode và bảo vệ UI khi NewCallActivity thu nhỏ PiP.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationCoordinator.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationRuleEngine.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationConfigStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationEligibility.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "CALL-29",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Luồng Call Automation v2 (Ticket & CRM, bỏ ToDo, multi-group project scope) đã đồng bộ nghiệp vụ và UI 2 nút động trên cả iOS và Android.",
+              "recommendation": "Không cần chỉnh sửa.",
+              "fixTarget": "none"
+            }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         }
       ],
       "edges": []
@@ -858,7 +951,7 @@
           "audience": "all",
           "summary": {
             "overview": "Người dùng bấm số trên bàn phím, chọn một liên hệ trong danh bạ hoặc bấm nút Gọi trực tiếp từ Mini App CRM/Khách hàng.",
-            "tech": "Điểm vào từ DialPadCallResolver + qMainDiaPadViewController (chặn tự gọi chính mình, giải mã số máy lẻ) hoặc Bridge make_call -> VPMAppService.executeMakeCall; kiểm tra chặn mở trùng nếu VPMCallData.controller đang tồn tại."
+            "tech": "Điểm vào từ DialPadCallResolver + qMainDiaPadViewController (chặn tự gọi chính mình, giải mã số máy lẻ) hoặc Bridge make_call -> VPMAppService.executeMakeCall; kiểm tra chặn mở trùng nếu VPMCallData.controller đang tồn tại. Bổ sung tìm kiếm khách hàng CRM & tab thành viên đồng bộ Web Console (VbM-786) và MiniAppCallRequestCoordinator đồng nhất ACK tức thì + single-flight lock khi gọi từ Mini App."
           },
           "media": [
             {
@@ -881,7 +974,10 @@
               "VBot/Controller/NewController/CallVC/MainDialPad/DialPadCallResolver.swift",
               "VBot/Controller/NewController/CallVC/MainDialPad/qMainDiaPadViewController.swift",
               "VBot/Service/VPMAppServiceEndpoints/VPMAppService+CallOut.swift",
-              "VBot/Service/MiniAppService.swift"
+              "VBot/Service/MiniAppService.swift",
+              "VBot/Controller/NewController/CallVC/MainDialPad/qSearchDialPadViewController.swift",
+              "VBot/Controller/NewController/Search/GlobalSearchHelper.swift",
+              "VBot/Service/MiniAppCallRequestCoordinator.swift"
             ],
             "byPlatform": {
               "android": {
@@ -899,7 +995,10 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/NumberPadActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UtilsKotlin.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/SearchNumberPadActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/GlobalSearchHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppCallRequestCoordinator.kt"
                 ]
               }
             },
@@ -942,7 +1041,11 @@
           "relatedNodeIds": [
             "ct-quick-call",
             "ma-autodial"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "call-out-hotline",
@@ -950,15 +1053,17 @@
           "kind": "decision",
           "audience": "all",
           "summary": {
-            "overview": "Chọn đầu số Hotline của công ty dùng để hiển thị với khách hàng (hoặc chọn gọi bằng kịch bản tự động nếu được cấu hình).",
-            "tech": "iOS qua PrepareCallViewController / SelectCallTypeViewController; Android qua CreateCallActivity kiểm tra quyền RECORD_AUDIO và mở ChooseHotlineCallBottomSheet (GET api/Hotline/getAllForCallByProject)."
+            "overview": "Lựa chọn đầu số Hotline hiển thị với người nghe, tự động làm mới danh sách Hotline được phép gọi và áp dụng khung giờ gọi ra theo cấu hình doanh nghiệp.",
+            "tech": "iOS qua PrepareCallViewController / SelectCallTypeViewController; Android qua CreateCallActivity kiểm tra quyền RECORD_AUDIO và mở ChooseHotlineCallBottomSheet (GET api/Hotline/getAllForCallByProject). VbM-816 & VbM-913: CallableHotlineStore (TTL 60s, lưu bền vững) kết hợp HotlineCallScheduleHelper kiểm tra khung giờ gọi ra xuyên suốt dialpad, mẫu gọi, chuyển tiếp, autodial và auto-call."
           },
           "techDetail": {
             "platformDiffNote": "Cả iOS (PrepareCallViewController.swift:277-290) và Android (ChooseHotlineCallBottomSheet / CreateCallActivity) đều ghép chuỗi SIP dạng \"$hotline*$idProject*$phone\" hoặc \"$idProject*$phone\". Trên iOS, PrepareCallViewController mở qSelectHotlineForCallViewController để chọn Hotline gọi thường (còn SelectHotlineViewController chỉ dùng trong Call Marketing).",
             "codeRefs": [
               "VBot/Controller/NewController/CallVC/PrepareCallViewController.swift",
               "VBot/Controller/NewController/CallVC/SelectCallTypeViewController.swift",
-              "VBot/Controller/NewController/Hotline/SelectHotline/qSelectHotlineForCallViewController.swift"
+              "VBot/Controller/NewController/Hotline/SelectHotline/qSelectHotlineForCallViewController.swift",
+              "VBot/Service/CallableHotlineStore.swift",
+              "VBot/Utils/Helper/HotlineCallScheduleHelper.swift"
             ],
             "byPlatform": {
               "android": {
@@ -971,7 +1076,9 @@
                 ],
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/CreateCallActivity.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/hotline/ChooseHotlineCallBottomSheet.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/hotline/ChooseHotlineCallBottomSheet.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CallableHotlineStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/HotlineCallScheduleHelper.kt"
                 ]
               }
             },
@@ -989,7 +1096,11 @@
           "relatedNodeIds": [
             "call-marketing-template",
             "hotline-project"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "call-out-preserve-name",
@@ -1131,7 +1242,7 @@
           "audience": "all",
           "summary": {
             "overview": "Khi đang đàm thoại ổn định, nhân viên bấm Chuyển tiếp và chọn đích đến từ Thành viên nội bộ, Danh bạ chuyển tiếp hoặc Bàn phím nhập số tự do.",
-            "tech": "iOS mở ChildCallSelectMemberViewController / CCallOutDialForwardViewController / ConfirmAskForwardViewController; Android mở CallForwardBottomSheet (sheet chính kèm ContactV2Manager) -> TransferCallBottomSheet (2 nút khi chọn Thành viên) hoặc ForwardKeyboardBottomSheet."
+            "tech": "iOS mở ChildCallSelectMemberViewController / CCallOutDialForwardViewController / ConfirmAskForwardViewController; Android mở CallForwardBottomSheet (sheet chính kèm ContactV2Manager) -> TransferCallBottomSheet (2 nút khi chọn Thành viên) hoặc ForwardKeyboardBottomSheet. Sử dụng ForwardMemberHelper phân trang GET /api/project/get-all-member-forward kèm key_search (VbM-815); Android cho phép chuyển tiếp sang thành viên bận/offline giống iOS."
           },
           "techDetail": {
             "platformDiffNote": "Cả iOS và Android chỉ cho chuyển tiếp khi cuộc gọi đã ACTIVE; iOS dùng ChildCallSelectMemberVC (kèm ContactV2Repository & ContactV2AdvancedFilterBottomSheet) / CCallOutDialForwardVC / ConfirmAskForwardVC; Android dùng CallForwardBottomSheet làm sheet chính, TransferCallBottomSheet chỉ hiện 2 lựa chọn khi chọn Thành viên.",
@@ -1141,7 +1252,8 @@
             "codeRefs": [
               "VBot/Controller/CallVC/MainCallVC/CallOut/ConfirmAskForwardViewController.swift",
               "VBot/Controller/NewController/CallVC/ChildCallSelectMemberViewController.swift",
-              "VBot/Controller/CallVC/MainCallVC/CallOut/CCallOutDialForwardViewController.swift"
+              "VBot/Controller/CallVC/MainCallVC/CallOut/CCallOutDialForwardViewController.swift",
+              "VBot/Utils/Helper/ForwardMemberHelper.swift"
             ],
             "byPlatform": {
               "android": {
@@ -1150,7 +1262,8 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/TransferCallBottomSheet.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/CallForwardBottomSheet.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/ForwardKeyboardBottomSheet.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/ContactV2Manager.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/ContactV2Manager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ForwardMemberHelper.kt"
                 ]
               }
             },
@@ -1167,7 +1280,11 @@
           },
           "relatedNodeIds": [
             "ctv2-action"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "call-tr-dest",
@@ -1176,7 +1293,7 @@
           "audience": "all",
           "summary": {
             "overview": "Chuyển ngay (Blind Transfer) phù hợp nối máy nhanh; Hỏi trước (Attended Transfer) giúp trao đổi sơ bộ với đồng nghiệp trước khi giao khách.",
-            "tech": "Thành viên nội bộ hỗ trợ cả Blind (#1) và Attended (*2); Danh bạ V2 / số tự do thực hiện Blind Transfer (#1)."
+            "tech": "Thành viên nội bộ hỗ trợ cả Blind (#1) và Attended (*2); Danh bạ V2 / số tự do thực hiện Blind Transfer (#1). Sử dụng ForwardMemberHelper phân trang GET /api/project/get-all-member-forward kèm key_search (VbM-815); Android cho phép chuyển tiếp sang thành viên bận/offline giống iOS."
           },
           "techDetail": {
             "platformDiffNote": "Cả 2 HĐH đều đi thẳng bằng DTMF #1 (Blind) hoặc *2 (Attended) với delay 300ms qua kênh thoại; Android dùng CallForwardBottomSheet / TransferCallBottomSheet, còn logic thêm thành viên vào cuộc gọi (#8 + *3<ext>#) nằm ở NewCallActivity từ AddMemberToCallBottomSheet.",
@@ -1185,7 +1302,8 @@
                 "summary": "CallForwardBottomSheet phân luồng Blind (#1) hoặc Attended (*2) với TransferCallBottomSheet cho Thành viên; thêm nhóm gọi (#8 + *3<ext>#) xử lý ở NewCallActivity từ AddMemberToCallBottomSheet.",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/call/AddMemberToCallBottomSheet.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ForwardMemberHelper.kt"
                 ]
               }
             },
@@ -1198,7 +1316,14 @@
               "explanation": "Cùng truyền lệnh DTMF #1 / *2 (delay 300ms) xuống PJSIP; Android chia UI thành 2 sheet (CallForwardBottomSheet & TransferCallBottomSheet) còn iOS dùng Push VC.",
               "recommendation": "Không cần sửa — kết quả điều hướng chuyển cuộc gọi giống nhau.",
               "fixTarget": "none"
-            }
+            },
+            "codeRefs": [
+              "VBot/Utils/Helper/ForwardMemberHelper.swift"
+            ]
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -1801,6 +1926,257 @@
         }
       ],
       "edges": []
+    },
+    "call-automation": {
+      "title": "Luồng Tự động hóa cuộc gọi (Ticket & CRM)",
+      "layoutHint": "flow",
+      "direction": "LR",
+      "entryNodeIds": [
+        "call-auto-config"
+      ],
+      "nodes": [
+        {
+          "id": "call-auto-config",
+          "label": "Tải cấu hình & Kiểm tra điều kiện cuộc gọi",
+          "techLabel": "Config Store (TTL 30s) · Permission Provider (TTL 300s) · Eligibility",
+          "kind": "process",
+          "audience": "all",
+          "summary": {
+            "overview": "Khi bắt đầu cuộc gọi, ứng dụng tải cấu hình tự động hóa và phân quyền của đúng dự án sở hữu đầu số Hotline, bỏ qua các cuộc gọi nội bộ hoặc giám sát không phù hợp.",
+            "tech": "CallAutomationConfigStore nạp GET api/project/getProjectConfig (type=call.automation.v1, TTL 30s, đồng bộ real-time qua socket call.automation.v1). CallAutomationPermissionProvider cache quyền RBAC đa nhóm (TTL 300s). CallAutomationEligibility lọc bỏ P2P VBot, monitoring (listen/barge/whisper), CallSupport, *2 consultation và hotline rỗng."
+          },
+          "techDetail": {
+            "platformDiffNote": "Hai HĐH đều giữ nguyên nhóm chính đang mở trên màn hình chính và tách phạm vi cấu hình/quyền theo call.projectCode.",
+            "apisOrEvents": [
+              "GET api/project/getProjectConfig (type=call.automation.v1)",
+              "WebSocket call.automation.v1"
+            ],
+            "codeRefs": [
+              "VBot/Service/Automation/CallAutomationCoordinator.swift",
+              "VBot/Service/Automation/CallAutomationConfigStore.swift",
+              "VBot/Service/Automation/CallAutomationEligibility.swift",
+              "VBot/Service/Automation/CallAutomationPermissionProvider.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "Lưu cache RAM/UserDefaults theo projectCode, prefetch khi chuyển/nhận danh sách nhóm.",
+                "codeRefs": [
+                  "VBot/Service/Automation/CallAutomationCoordinator.swift",
+                  "VBot/Service/Automation/CallAutomationConfigStore.swift",
+                  "VBot/Service/Automation/CallAutomationEligibility.swift",
+                  "VBot/Service/Automation/CallAutomationPermissionProvider.swift"
+                ]
+              },
+              "android": {
+                "summary": "Lưu cache RAM/SharedPrefs theo projectCode, prefetch đa nhóm khi khởi động và qua socket/FCM.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationCoordinator.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationConfigStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationEligibility.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationPermissionProvider.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "CALL-30",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "TTL cấu hình (30s), TTL quyền (300s) và điều kiện lọc CallAutomationEligibility giống hệt nhau trên iOS và Android.",
+              "recommendation": "Không cần chỉnh sửa.",
+              "fixTarget": "none"
+            }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
+        },
+        {
+          "id": "call-auto-incall-ui",
+          "label": "Hiển thị 2 nút Khách hàng & Phiếu hỗ trợ khi gọi",
+          "techLabel": "2 Dynamic Call Buttons · customer_created Bridge · Scoped Mini App",
+          "kind": "action",
+          "audience": "all",
+          "summary": {
+            "overview": "Khi cuộc gọi kết nối, màn hình gọi hiển thị 2 nút Khách hàng và Phiếu hỗ trợ theo trạng thái thực tế; số lạ sẽ nhắc thêm khách hàng mới và báo kết quả ngay trên màn hình.",
+            "tech": "Android đặt 2 nút llAutomationCustomer và llAutomationTicket ở đầu lưới flCallFeatures trong NewCallActivity; iOS dựng qua buildCallGridRows trong NewCallViewController. Khi mở vb-ma-crm / vb-ma-ticket trong cuộc gọi, Host tạm đổi scope VbMaSDK sang call.projectCode (logout cache cũ nếu khác nhóm). Khi tạo mới KH, Mini App gửi customer_created về Host để cập nhật lại tên KH và tiêu đề Ticket."
+          },
+          "techDetail": {
+            "platformDiffNote": "Khi cuộc gọi ở chế độ PiP, Android điều hướng BottomSheet qua CallAutomationUiDispatcher sang Activity foreground hợp lệ thay vì gắn vào cửa sổ PiP nhỏ.",
+            "apisOrEvents": [
+              "Host Action customer_created (vb-ma-crm -> Host)"
+            ],
+            "codeRefs": [
+              "VBot/Controller/NewController/CallVC/new/NewCallViewController.swift",
+              "VBot/Service/Automation/CallAutomationCoordinator+UI.swift",
+              "VBot/Service/CallActionBridgeHelper.swift",
+              "VBot/Service/MiniAppService.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "NewCallViewController đồng bộ thêm các controller gọi legacy; nhắc tạo KH số lạ và cập nhật wrap-up snapshot ngay khi nhận customer_created.",
+                "codeRefs": [
+                  "VBot/Controller/NewController/CallVC/new/NewCallViewController.swift",
+                  "VBot/Service/Automation/CallAutomationCoordinator+UI.swift",
+                  "VBot/Service/CallActionBridgeHelper.swift",
+                  "VBot/Service/MiniAppService.swift"
+                ]
+              },
+              "android": {
+                "summary": "NewCallActivity hiển thị INFO top toast khi gặp số lạ, giữ các nút gốc Native và chạy MiniAppHelper scoped với FLAG_ACTIVITY_NEW_TASK.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/automation/CallAutomationUiDispatcher.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/CallActionBridgeHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "CALL-31",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Cả iOS và Android đều dùng 2 nút động KH/Ticket, gợi ý thêm KH số lạ khi kết nối và hỗ trợ action customer_created.",
+              "recommendation": "Không cần chỉnh sửa.",
+              "fixTarget": "none"
+            }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
+        },
+        {
+          "id": "call-auto-ticket",
+          "label": "Tra cứu & Tạo phiếu hỗ trợ tự động",
+          "techLabel": "CallTicketRepository & RuleEngine (Module Token TICKET / CRM)",
+          "kind": "process",
+          "audience": "all",
+          "summary": {
+            "overview": "Kiểm tra nhanh số điện thoại đã có phiếu hỗ trợ đang mở chưa và tự động gắn đúng tên khách hàng, người phụ trách khi tạo phiếu mới.",
+            "tech": "CallTicketRepository gọi GET /api/module-ticket/ticket/checkExistPhone và POST /api/module-ticket/ticket/create với header X-VBot-Project và module token TICKET. iOS resolve & cache projectMemberUid trong CallTicketRepository.swift; Android resolve memberCode qua CallAutomationProjectMemberStore.kt để gán assigneeId và bổ sung tên KH mới tạo vào tiêu đề Ticket."
+          },
+          "techDetail": {
+            "platformDiffNote": "ModuleTokenCache tách khóa theo ${type}_${projectCode} nên gọi đúng API của dự án cuộc gọi mà không ghi đè token nhóm chính.",
+            "apisOrEvents": [
+              "GET /api/module-ticket/ticket/checkExistPhone",
+              "POST /api/module-ticket/ticket/create",
+              "Header X-VBot-Project + Module Token TICKET/CRM"
+            ],
+            "codeRefs": [
+              "VBot/Service/Automation/CallAutomationRuleEngine.swift",
+              "VBot/Service/Automation/CallTicketRepository.swift",
+              "VBot/Service/Automation/CallTicketUseCase.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "Resolve và cache projectMemberUid cho assigneeId trong CallTicketRepository.swift.",
+                "codeRefs": [
+                  "VBot/Service/Automation/CallAutomationRuleEngine.swift",
+                  "VBot/Service/Automation/CallTicketRepository.swift",
+                  "VBot/Service/Automation/CallTicketUseCase.swift"
+                ]
+              },
+              "android": {
+                "summary": "Resolve project memberCode cho assigneeId qua CallAutomationProjectMemberStore.kt và làm giàu tên khách hàng cho tiêu đề Ticket.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationRuleEngine.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallTicketRepository.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallTicketUseCase.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationProjectMemberStore.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "CALL-32",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Rule engine, API Ticket, header X-VBot-Project và logic resolve assigneeId đều đồng bộ giữa iOS và Android.",
+              "recommendation": "Không cần chỉnh sửa.",
+              "fixTarget": "none"
+            }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
+        },
+        {
+          "id": "call-auto-wrapup",
+          "label": "Tổng kết sau cuộc gọi & Nhắc cuộc gọi nhỡ",
+          "techLabel": "Post-Call Wrap-Up Sheet · Snapshot Cache (24h) · Notification",
+          "kind": "action",
+          "audience": "all",
+          "summary": {
+            "overview": "Sau khi kết thúc cuộc gọi, nếu chưa xử lý xong thông tin khách hàng hoặc phiếu hỗ trợ, ứng dụng mở bảng tổng kết nhanh (hoặc gửi thông báo khi đang chạy nền) để hoàn tất, kể cả gợi ý tạo phiếu cho cuộc gọi nhỡ.",
+            "tech": "Khi cuộc gọi kết thúc (wasConnected true/false), RuleEngine đánh giá shouldShowPostCallWrapUp và lưu PostCallSnapshot (TTL 24 giờ, tối đa 20 bản ghi). Nếu app đang foreground -> mở PostCallWrapUpBottomSheet (iOS) / CallAutomationHostActivity (Android); nếu background/khóa màn hình -> bắn local notification qua CallAutomationNotificationHelper."
+          },
+          "techDetail": {
+            "platformDiffNote": "Android tách PostCallSnapshotCache.kt + CallAutomationHostActivity.kt trong suốt để hiển thị thẻ Wrap-Up thống nhất cả khi ứng dụng vừa trở lại từ nền.",
+            "codeRefs": [
+              "VBot/Service/Automation/PostCallWrapUpBottomSheet.swift",
+              "VBot/Service/Automation/CallAutomationNotificationHelper.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "PostCallWrapUpBottomSheet và CallAutomationNotificationHelper hiển thị Wrap-Up đồng bộ hóa vi/en/my.",
+                "codeRefs": [
+                  "VBot/Service/Automation/PostCallWrapUpBottomSheet.swift",
+                  "VBot/Service/Automation/CallAutomationNotificationHelper.swift"
+                ]
+              },
+              "android": {
+                "summary": "PostCallSnapshotCache (TTL 24h, max 20), CallAutomationHostActivity và CallAutomationNotificationHelper đồng bộ hóa vi/en/my-rMM.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/PostCallSnapshotCache.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/automation/CallAutomationHostActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/call/automation/CallAutomationNotificationHelper.kt"
+                ]
+              }
+            },
+            "parityAssessment": {
+              "code": "CALL-33",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "Thẻ tổng kết sau cuộc gọi, thông báo khi chạy nền và gợi ý tạo Ticket cuộc gọi nhỡ đã đồng bộ 2 nền tảng.",
+              "recommendation": "Không cần chỉnh sửa.",
+              "fixTarget": "none"
+            }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-auto-1",
+          "source": "call-auto-config",
+          "target": "call-auto-incall-ui",
+          "label": "Hợp lệ & đã kết nối"
+        },
+        {
+          "id": "e-auto-2",
+          "source": "call-auto-incall-ui",
+          "target": "call-auto-ticket",
+          "label": "Kiểm tra / Tạo Ticket"
+        },
+        {
+          "id": "e-auto-3",
+          "source": "call-auto-ticket",
+          "target": "call-auto-wrapup",
+          "label": "Kết thúc cuộc gọi"
+        }
+      ]
     }
   }
 }

@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "id": "Nam-dev-SBSI",
   "label": "Nam-dev-SBSI",
-  "description": "Đăng nhập SSO bên thứ 3 + MFA (VbM-849), Trạng thái nhân sự & Custom Config (VbC-644 / VbM-832), In-call Transfer Mini App & Khảo sát DTMF #3",
+  "description": "Đăng nhập SSO bên thứ 3 + MFA (VbM-849), Tra cứu Customer 360 qua /api/module-crm (VbM-820) & Khảo sát cuộc gọi DTMF #3 (Project User State đã merge vào Nam-dev)",
   "extends": "Nam-dev",
   "appOverrides": {
     "techBranch": "Nam-dev-SBSI"

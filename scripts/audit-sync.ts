@@ -5,36 +5,104 @@ import {
   collectExistingMediaPaths,
   listAvailableBranches,
   loadMergedDatasetForBranch,
-} from '../plugins/flowDataPlugin';
+  loadMiniAppRegistry,
+} from '../plugins/flowDataPlugin.ts';
 import {
   auditCodeRefs,
   auditMediaCoverage,
   auditMiniAppConsistency,
-} from '../src/core/auditSyncEngine';
-import { ALL_SANDBOX_COMMANDS } from '../src/core/miniAppContractBuilder';
+} from '../src/core/auditSyncEngine.ts';
+import { ALL_SANDBOX_COMMANDS } from '../src/core/miniAppContractBuilder.ts';
+import { buildMiniAppCatalogFromRegistry } from '../src/core/miniAppRegistryStore.ts';
 import {
   CORE_BRIDGE_SPECS,
   MINI_APP_CATALOG,
-} from '../src/data/miniAppBridgeCatalog';
-import { MINI_APP_PERMISSION_PROFILES } from '../src/data/miniAppPermissionMatrix';
+} from '../src/data/miniAppBridgeCatalog.ts';
+import { MINI_APP_PERMISSION_PROFILES } from '../src/data/miniAppPermissionMatrix.ts';
 
-function getArgValue(args: string[], flag: string): string | undefined {
-  const idx = args.indexOf(flag);
-  if (idx >= 0 && idx + 1 < args.length) {
-    return args[idx + 1];
+const BOOLEAN_FLAGS = new Set(['--json', '--strict-refs', '--ci']);
+const VALUE_FLAGS = new Set(['--branch', '--ios-dir', '--android-dir']);
+
+function parseAuditArgs(argv: string[]): {
+  isJson: boolean;
+  strictRefs: boolean;
+  requestedBranch?: string;
+  iosDirArg?: string;
+  androidDirArg?: string;
+} {
+  let isJson = false;
+  let strictRefs = false;
+  let requestedBranch: string | undefined;
+  let iosDirArg: string | undefined;
+  let androidDirArg: string | undefined;
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg.startsWith('--') && arg.includes('=')) {
+      const eqIdx = arg.indexOf('=');
+      const flag = arg.slice(0, eqIdx);
+      const rawVal = arg.slice(eqIdx + 1);
+      if (!VALUE_FLAGS.has(flag)) {
+        console.error(`❌ Cờ không hợp lệ hoặc không nhận giá trị: ${flag}`);
+        process.exit(1);
+      }
+      const trimmed = rawVal.trim();
+      if (!trimmed) {
+        console.error(`❌ Cờ ${flag} thiếu giá trị hợp lệ.`);
+        process.exit(1);
+      }
+      if (flag === '--branch') requestedBranch = trimmed;
+      else if (flag === '--ios-dir') iosDirArg = trimmed;
+      else if (flag === '--android-dir') androidDirArg = trimmed;
+      continue;
+    }
+
+    if (VALUE_FLAGS.has(arg)) {
+      const next = argv[i + 1];
+      if (next === undefined || !next.trim() || next.startsWith('-')) {
+        console.error(`❌ Cờ ${arg} yêu cầu một giá trị hợp lệ ngay phía sau.`);
+        process.exit(1);
+      }
+      const trimmed = next.trim();
+      if (arg === '--branch') requestedBranch = trimmed;
+      else if (arg === '--ios-dir') iosDirArg = trimmed;
+      else if (arg === '--android-dir') androidDirArg = trimmed;
+      i += 1;
+      continue;
+    }
+
+    if (BOOLEAN_FLAGS.has(arg)) {
+      if (arg === '--json') isJson = true;
+      else if (arg === '--strict-refs') strictRefs = true;
+      continue;
+    }
+
+    if (arg.startsWith('-')) {
+      console.error(`❌ Cờ không được hỗ trợ: ${arg}`);
+      process.exit(1);
+    }
+
+    console.error(`❌ Tham số không hợp lệ: ${arg}`);
+    process.exit(1);
   }
-  const prefixed = args.find((a) => a.startsWith(`${flag}=`));
-  return prefixed ? prefixed.slice(flag.length + 1) : undefined;
+
+  return { isJson, strictRefs, requestedBranch, iosDirArg, androidDirArg };
 }
 
-const args = process.argv.slice(2);
-const isJson = args.includes('--json');
-const strictRefs = args.includes('--strict-refs');
-const requestedBranch = getArgValue(args, '--branch');
-const iosDir = getArgValue(args, '--ios-dir') ?? process.env.VBOT_IOS_DIR;
-const androidDir = getArgValue(args, '--android-dir') ?? process.env.VBOT_ANDROID_DIR;
+const { isJson, strictRefs, requestedBranch, iosDirArg, androidDirArg } = parseAuditArgs(
+  process.argv.slice(2),
+);
+const iosDir = iosDirArg ?? process.env.VBOT_IOS_DIR;
+const androidDir = androidDirArg ?? process.env.VBOT_ANDROID_DIR;
 
 const rootDir = process.cwd();
+const registry = loadMiniAppRegistry(rootDir);
+const effectiveCatalog = registry
+  ? buildMiniAppCatalogFromRegistry(registry)
+  : MINI_APP_CATALOG;
+const betaAppIds = new Set(
+  registry ? registry.apps.filter((a) => a.lifecycle === 'beta').map((a) => a.id) : [],
+);
 const availableBranches = listAvailableBranches(rootDir);
 if (requestedBranch && !availableBranches.some((b) => b.id === requestedBranch)) {
   console.error(
@@ -53,10 +121,11 @@ const reports = targetBranchIds.map((branchId) => {
 
   const miniAppReport = auditMiniAppConsistency(
     dataset,
-    MINI_APP_CATALOG,
+    effectiveCatalog,
     MINI_APP_PERMISSION_PROFILES,
     ALL_SANDBOX_COMMANDS,
     CORE_BRIDGE_SPECS,
+    betaAppIds,
   );
   const mediaReport = auditMediaCoverage(dataset, existingMedia);
   const codeRefReport = auditCodeRefs(dataset, {
@@ -125,11 +194,15 @@ if (isJson) {
     );
     if (r.miniAppReport.errors.length > 0) {
       console.error('❌ Errors:');
-      r.miniAppReport.errors.forEach((e) => console.error(`  - ${e}`));
+      r.miniAppReport.errors.forEach((e) => {
+        console.error(`  - ${e}`);
+      });
     }
     if (r.miniAppReport.warnings.length > 0) {
       console.warn('⚠️  Warnings:');
-      r.miniAppReport.warnings.forEach((w) => console.warn(`  - ${w}`));
+      r.miniAppReport.warnings.forEach((w) => {
+        console.warn(`  - ${w}`);
+      });
     }
 
     console.log(
@@ -144,15 +217,15 @@ if (isJson) {
     }
     if (r.codeRefReport.missingIos.length > 0) {
       console.warn(`⚠️  Missing iOS codeRefs (${r.codeRefReport.missingIos.length}):`);
-      r.codeRefReport.missingIos.forEach((m) =>
-        console.warn(`  - ${m.ref} (nodes: ${m.nodeIds.join(', ')})`),
-      );
+      r.codeRefReport.missingIos.forEach((m) => {
+        console.warn(`  - ${m.ref} (nodes: ${m.nodeIds.join(', ')})`);
+      });
     }
     if (r.codeRefReport.missingAndroid.length > 0) {
       console.warn(`⚠️  Missing Android codeRefs (${r.codeRefReport.missingAndroid.length}):`);
-      r.codeRefReport.missingAndroid.forEach((m) =>
-        console.warn(`  - ${m.ref} (nodes: ${m.nodeIds.join(', ')})`),
-      );
+      r.codeRefReport.missingAndroid.forEach((m) => {
+        console.warn(`  - ${m.ref} (nodes: ${m.nodeIds.join(', ')})`);
+      });
     }
 
     if (!r.failed) {

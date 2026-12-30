@@ -57,6 +57,7 @@ jobs:
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_ADMIN_PASSCODE: ${{ secrets.ADMIN_PASSCODE }}
+          # STRICT_ADMIN_PASSCODE: '1' # Bật sau khi xác nhận secrets.ADMIN_PASSCODE đã cấu hình
         run: pnpm build:internal
 
       - name: Upload Pages artifact

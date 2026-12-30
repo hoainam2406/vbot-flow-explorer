@@ -192,7 +192,7 @@ describe("parityAnalyzer", () => {
     const realDataset = loadMergedDataset(process.cwd());
     const report = extractParityReport(realDataset);
 
-    expect(report.total).toBe(130);
+    expect(report.total).toBe(136);
     expect(report.iosOnly).toBeGreaterThan(0);
     expect(report.androidOnly).toBeGreaterThan(0);
     expect(report.behaviorDiff).toBeGreaterThan(0);
@@ -275,7 +275,8 @@ describe("parityAnalyzer", () => {
     expect(byId.get("qr-code-hub")?.assessment.fixTarget).toBe("none");
     expect(byId.get("qr-scan-source")?.assessment.verdict).toBe("synced");
     expect(byId.get("qr-scan-source")?.assessment.fixTarget).toBe("none");
-    expect(byId.get("account-settings")?.assessment.fixTarget).toBe("both");
+    expect(byId.get("account-settings")?.assessment.fixTarget).toBe("ios");
+    expect(byId.get("mod-account-system")?.assessment.fixTarget).toBe("both");
     expect(byId.get("call-tr-att-confirm")?.assessment.fixTarget).toBe("tbd");
 
     expect(byId.get("call-ctrl-sip-code")?.primaryCategory).toBe(
@@ -284,6 +285,10 @@ describe("parityAnalyzer", () => {
     expect(byId.get("call-in-raw-log")?.primaryCategory).toBe("ios_only");
     expect(byId.get("prj-call-type-ios")?.primaryCategory).toBe("ios_only");
     expect(byId.get("acc-delete-ios")?.primaryCategory).toBe("ios_only");
+    expect(byId.get("acc-delete-ios")?.assessment.verdict).toBe("os_impl_only");
+    expect(byId.get("acc-delete-ios")?.assessment.needsFix).toBe("no");
+    expect(byId.get("acc-delete-ios")?.assessment.fixTarget).toBe("none");
+    expect(report.byVerdict.action_needed).toBe(1);
 
     const loopGuard = byId.get("mauc-loop-guard");
     expect(loopGuard).toBeDefined();

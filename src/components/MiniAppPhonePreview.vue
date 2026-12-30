@@ -30,6 +30,7 @@ import {
 } from '../core/miniAppSandboxEngine';
 import {
   loadMiniAppUrlPresets,
+  loadSavedMiniAppUrlPresets,
   saveMiniAppUrlPreset,
 } from '../core/miniAppDevPresets';
 
@@ -39,6 +40,7 @@ const props = defineProps<{
   state: SandboxHostState;
   launchHash: string;
   launchParamsObj: Record<string, unknown>;
+  defaultDevUrl?: string;
 }>();
 
 const emit = defineEmits<{
@@ -47,6 +49,8 @@ const emit = defineEmits<{
   resolveClosingModal: [confirmClose: boolean];
   hangupCall: [];
   iframeIncoming: [method: string, payload: Record<string, unknown>];
+  popChildApp: [resultData: Record<string, unknown>];
+  nativeBack: [];
 }>();
 
 const { pushToast } = useToast();
@@ -57,21 +61,33 @@ const previewMode = ref<PreviewMode>('mock');
 const iframeUrlInput = ref('http://localhost:5173');
 const urlPresets = ref<string[]>(loadMiniAppUrlPresets(props.contract.app.id));
 const activeIframeSrc = ref('');
+const remoteHttpsConfirmed = ref(false);
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 const showShimCard = ref(true);
 const showLaunchDetail = ref(false);
 const copiedKey = ref<string | null>(null);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
+const currentOrigin = typeof window !== 'undefined' ? window.location.origin : undefined;
+
 watch(
-  () => props.contract.app.id,
-  (nextAppId) => {
-    urlPresets.value = loadMiniAppUrlPresets(nextAppId);
-    if (urlPresets.value[0]) {
-      iframeUrlInput.value = urlPresets.value[0];
+  () => [props.contract.app.id, props.defaultDevUrl] as const,
+  ([nextAppId, nextDefaultDevUrl], prev) => {
+    const appChanged = !prev || prev[0] !== nextAppId;
+    if (appChanged) {
+      activeIframeSrc.value = '';
+      remoteHttpsConfirmed.value = false;
     }
+    urlPresets.value = loadMiniAppUrlPresets(nextAppId);
+    const savedPresets = loadSavedMiniAppUrlPresets(nextAppId);
+    iframeUrlInput.value = savedPresets[0] ?? (nextDefaultDevUrl || 'http://localhost:5173');
   },
+  { immediate: true },
 );
+
+watch(iframeUrlInput, () => {
+  remoteHttpsConfirmed.value = false;
+});
 
 const saveCurrentUrlPreset = () => {
   if (!iframeValidation.value.valid) {
@@ -82,7 +98,11 @@ const saveCurrentUrlPreset = () => {
   pushToast(`Đã lưu URL dev cho ${props.contract.app.id}`, 'success');
 };
 
-const iframeValidation = computed(() => validateIframeDevUrl(iframeUrlInput.value));
+const iframeValidation = computed(() => validateIframeDevUrl(iframeUrlInput.value, currentOrigin));
+
+const needsRemoteHttpsConfirm = computed(
+  () => Boolean(iframeValidation.value.valid && iframeValidation.value.isRemoteHttps && !remoteHttpsConfirmed.value),
+);
 
 const fullIframeUrlWithHash = computed(() => {
   if (!iframeValidation.value.valid || !iframeValidation.value.normalizedUrl) return '';
@@ -106,10 +126,21 @@ const copyValue = async (key: string, text: string, label: string) => {
 
 const loadIframeUrl = () => {
   if (!iframeValidation.value.valid) {
+    activeIframeSrc.value = '';
     pushToast(iframeValidation.value.reason ?? 'URL không hợp lệ', 'error');
     return;
   }
+  if (iframeValidation.value.isRemoteHttps && !remoteHttpsConfirmed.value) {
+    activeIframeSrc.value = '';
+    pushToast('Cảnh báo HTTPS từ xa: vui lòng bấm xác nhận trước khi nạp iframe kèm launch params.', 'info');
+    return;
+  }
   activeIframeSrc.value = fullIframeUrlWithHash.value;
+};
+
+const confirmAndLoadRemoteHttps = () => {
+  remoteHttpsConfirmed.value = true;
+  loadIframeUrl();
 };
 
 const reloadIframe = () => {
@@ -127,7 +158,12 @@ const reloadIframe = () => {
 watch(
   () => [props.launchHash, previewMode.value] as const,
   ([, mode]) => {
-    if (mode === 'iframe' && activeIframeSrc.value && iframeValidation.value.valid) {
+    if (
+      mode === 'iframe' &&
+      activeIframeSrc.value &&
+      iframeValidation.value.valid &&
+      (!iframeValidation.value.isRemoteHttps || remoteHttpsConfirmed.value)
+    ) {
       activeIframeSrc.value = fullIframeUrlWithHash.value;
     }
   },
@@ -138,10 +174,13 @@ const postEventToIframe = (eventName: string, payload: Record<string, unknown>):
   if (previewMode.value !== 'iframe' || !targetWindow || !activeIframeSrc.value) {
     return false;
   }
-  let targetOrigin = '*';
+  let targetOrigin: string;
   try {
     targetOrigin = new URL(activeIframeSrc.value).origin;
   } catch {
+    return false;
+  }
+  if (!targetOrigin || targetOrigin === 'null') {
     return false;
   }
   targetWindow.postMessage(
@@ -169,6 +208,16 @@ defineExpose({
 
 const handleWindowMessage = (event: MessageEvent) => {
   if (!iframeRef.value?.contentWindow || event.source !== iframeRef.value.contentWindow) {
+    return;
+  }
+  if (!activeIframeSrc.value) return;
+  let expectedOrigin: string;
+  try {
+    expectedOrigin = new URL(activeIframeSrc.value).origin;
+  } catch {
+    return;
+  }
+  if (event.origin !== expectedOrigin) {
     return;
   }
   const parsed = parseIncomingIframeMessage(event.data);
@@ -215,8 +264,42 @@ const quickMockButtons = computed(() => {
   } else if (appId === 'vb-ma-user-contact') {
     buttons.push(
       { label: 'Đọc Local', method: 'user_contact_get_local', payload: { limit: 20 }, accent: 'primary' },
+      { label: 'Get Config', method: 'user_contact_get_config', payload: { forceRefresh: false } },
       { label: 'Import OS', method: 'user_contact_import_device', payload: {} },
       { label: 'Sync Server', method: 'user_contact_refresh_server', payload: {} },
+    );
+  } else if (appId === 'vb-ma-user-status') {
+    buttons.push(
+      { label: 'Socket Status', method: 'user_state_get_socket_status', payload: {}, accent: 'primary' },
+      {
+        label: 'Send State',
+        method: 'user_state_socket_send',
+        payload: { method: 'vbot.state', raw_payload: '{"method":"vbot.state","data":{"state":1}}' },
+      },
+      {
+        label: 'Sync Capsule',
+        method: 'user_state_sync_display',
+        payload: { state: 5, label: 'Họp nội bộ', resumeAt: Date.now() + 3600000 },
+      },
+    );
+  } else if (appId === 'vb-ma-crm' || appId === 'vb-ma-crm-v2') {
+    buttons.push(
+      {
+        label: 'Gọi ra',
+        method: 'make_call',
+        payload: { phone: '0901234567', hotline: props.config.defaultHotline, name: 'Nguyễn Văn A' },
+        accent: 'primary',
+      },
+      {
+        label: 'Customer Created',
+        method: 'customer_created',
+        payload: { customerId: 501, fullName: 'Khách hàng mới', phone: '0901234567' },
+      },
+      {
+        label: 'Choose File',
+        method: 'choose_file',
+        payload: { accept: ['application/pdf'], sources: ['files'], maxCount: 1 },
+      },
     );
   } else {
     buttons.push(
@@ -225,6 +308,11 @@ const quickMockButtons = computed(() => {
         method: 'make_call',
         payload: { phone: '0901234567', hotline: props.config.defaultHotline, name: 'Nguyễn Văn A' },
         accent: 'primary',
+      },
+      {
+        label: 'Choose File',
+        method: 'choose_file',
+        payload: { accept: ['audio/*'], sources: ['files'], maxCount: 1 },
       },
       {
         label: 'Mở App con',
@@ -513,6 +601,20 @@ const missingThemeOnAndroidHistory = computed(
           <div v-if="state.lastHaptic || state.lastOpenedUrl" class="mt-auto space-y-1 text-[10px] opacity-75">
             <div v-if="state.lastHaptic">Haptic gần nhất: <code>{{ state.lastHaptic }}</code></div>
             <div v-if="state.lastOpenedUrl" class="truncate">URL vừa mở: <code>{{ state.lastOpenedUrl }}</code></div>
+            <div v-if="state.userStatus" class="flex items-center justify-between">
+              <span>Trạng thái Capsule:</span>
+              <span class="font-semibold">{{ state.userStatus.label }} (#{{ state.userStatus.state }})</span>
+            </div>
+            <div v-if="state.fileTransfers?.length" class="flex items-center justify-between">
+              <span>File gần nhất:</span>
+              <span class="font-mono">{{ state.fileTransfers[state.fileTransfers.length - 1]?.fileName }} ({{ state.fileTransfers[state.fileTransfers.length - 1]?.status }})</span>
+            </div>
+            <div
+              v-if="state.deferredSessionExpiredLogout"
+              class="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-300"
+            >
+              ⏳ SESSION_EXPIRED đang hoãn logout đến khi kết thúc cuộc gọi!
+            </div>
           </div>
         </div>
 
@@ -597,6 +699,22 @@ const missingThemeOnAndroidHistory = computed(
                 {{ copiedKey === 'hash' ? 'Đã copy' : 'Copy Hash' }}
               </button>
             </div>
+            <div
+              v-if="needsRemoteHttpsConfirm"
+              class="space-y-1.5 rounded-lg border border-amber-500/45 bg-amber-500/10 p-2 text-[10px] text-amber-300"
+            >
+              <div class="flex items-start gap-1.5 font-semibold">
+                <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>URL HTTPS từ xa (không phải localhost). Launch params (#vbma_data) sẽ được truyền vào origin này.</span>
+              </div>
+              <button
+                type="button"
+                class="w-full rounded-md bg-amber-500 px-2 py-1 text-[10px] font-bold text-slate-950 hover:bg-amber-400"
+                @click="confirmAndLoadRemoteHttps"
+              >
+                Tôi tin cậy origin này — Xác nhận nạp iframe
+              </button>
+            </div>
           </div>
 
           <!-- 1-click JS Dev Bridge Shim Card -->
@@ -616,7 +734,7 @@ const missingThemeOnAndroidHistory = computed(
               <button
                 type="button"
                 class="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-500 hover:bg-cyan-500/25"
-                @click="copyValue('shim', buildDevBridgeShimSnippet(), 'Dev Bridge Shim JS')"
+                @click="copyValue('shim', buildDevBridgeShimSnippet(currentOrigin), 'Dev Bridge Shim JS')"
               >
                 <Check v-if="copiedKey === 'shim'" class="h-2.5 w-2.5" />
                 <Copy v-else class="h-2.5 w-2.5" />
@@ -634,6 +752,7 @@ const missingThemeOnAndroidHistory = computed(
             :src="activeIframeSrc"
             title="Mini App Localhost Preview"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            referrerpolicy="no-referrer"
             class="min-h-[240px] w-full flex-1 rounded-lg border bg-white"
             :class="state.theme === 'dark' ? 'border-slate-700' : 'border-slate-300'"
           />
@@ -700,18 +819,30 @@ const missingThemeOnAndroidHistory = computed(
                   <div class="text-xs font-bold">App con: {{ state.openedChildApp.appName }}</div>
                   <div class="font-mono text-[10px] opacity-70">{{ state.openedChildApp.appId }}</div>
                 </div>
-                <span class="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-400">Child Stack</span>
+                <span class="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-400">
+                  Stack: {{ state.childAppStack?.length || 1 }}
+                </span>
               </div>
               <div class="text-[10px] font-bold opacity-75">Dữ liệu nhận qua #vbma_extra_data:</div>
               <pre class="max-h-36 overflow-auto rounded-lg bg-slate-950 p-2 font-mono text-[10px] text-cyan-200">{{ JSON.stringify(state.openedChildApp.extraData, null, 2) }}</pre>
             </div>
-            <button
-              type="button"
-              class="w-full rounded-lg bg-cyan-600 py-2 text-xs font-bold text-white hover:bg-cyan-500"
-              @click="emit('sendCommand', 'close', { data: { status: 'success', updated: true } })"
-            >
-              Đóng App con &amp; đẩy mini_app_closed
-            </button>
+            <div class="flex flex-col gap-1.5">
+              <button
+                type="button"
+                class="w-full rounded-lg border px-2 py-1.5 text-[11px] font-semibold"
+                :class="state.theme === 'dark' ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700' : 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'"
+                @click="emit('nativeBack')"
+              >
+                ← Gửi back_button_pressed
+              </button>
+              <button
+                type="button"
+                class="w-full rounded-lg bg-cyan-600 py-2 text-xs font-bold text-white hover:bg-cyan-500"
+                @click="emit('popChildApp', { status: 'success', updated: true })"
+              >
+                Đóng App con &amp; đẩy mini_app_closed
+              </button>
+            </div>
           </div>
         </div>
 

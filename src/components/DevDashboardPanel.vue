@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue';
+import { computed, inject, onMounted, ref, shallowRef } from 'vue';
 import {
   AlertTriangle,
   Check,
   Code2,
   Copy,
   ExternalLink,
+  FolderGit2,
+  Image as ImageIcon,
   Kanban,
   LayoutDashboard,
   Pin,
@@ -21,19 +23,37 @@ import {
 } from '../core/devDashboardEngine';
 import { copyTextToClipboard } from '../core/downloadHelper';
 import { findNodeById } from '../core/graphEngine';
+import type { HostApiCleanupDiffReport } from '../core/hostApiEngine';
 import type { ParityItem } from '../core/parityAnalyzer';
+import {
+  evaluateReleaseReadiness,
+  exportReleaseReadinessMarkdown,
+  type ReleaseCheckCategory,
+} from '../core/releaseReadinessEngine';
 import {
   extractCodeRefsByPlatform,
   type SourcePeekLaunchContext,
 } from '../core/sourcePeekClient';
 import { loadParityTriageMap } from '../core/vbotWorkTemplates';
+import type { CodebaseRegistryFile } from '../data/codebaseSchema';
+import type { HostApiRegistryFile } from '../data/hostApiSchema';
+import type { MiniAppRegistryFile } from '../data/miniAppRegistrySchema';
 import type { GovernanceHubTab } from './GovernanceHubModal.vue';
+
+const props = defineProps<{
+  codebaseRegistry?: CodebaseRegistryFile | null;
+  hostApiRegistry?: HostApiRegistryFile | null;
+  hostApiCleanupDiff?: HostApiCleanupDiffReport | null;
+  miniAppRegistry?: MiniAppRegistryFile | null;
+}>();
 
 const emit = defineEmits<{
   switchTab: [tab: GovernanceHubTab];
   jumpToNode: [nodeId: string];
   openParity: [];
   openSourcePeek: [context: SourcePeekLaunchContext];
+  openMediaSettings: [];
+  openCodebaseNavigator: [];
 }>();
 
 const explorer = inject(FLOW_EXPLORER_KEY);
@@ -44,8 +64,66 @@ if (!explorer) {
 const { pushToast } = useToast();
 const onlyOpenTriage = ref(true);
 const copiedReport = ref(false);
+const copiedReadiness = ref(false);
 const copiedPinPrompt = ref(false);
 const triageMap = ref(loadParityTriageMap());
+const lazyMiniAppRegistry = shallowRef<MiniAppRegistryFile | null>(null);
+
+onMounted(async () => {
+  if (props.miniAppRegistry || !__ENABLE_TECH_MODE__) return;
+  try {
+    const mod = await import('virtual:miniapp-registry');
+    lazyMiniAppRegistry.value = mod.miniAppRegistry ?? null;
+  } catch {
+    // Optional in isolated tests
+  }
+});
+
+const readiness = computed(() =>
+  evaluateReleaseReadiness({
+    branchId: explorer.activeBranchId.value || summary.value.branchLabel,
+    dataset: explorer.dataset,
+    hostApiRegistry: props.hostApiRegistry ?? null,
+    hostApiWorkingTreeDiff: props.hostApiCleanupDiff ?? null,
+    codebaseRegistry: props.codebaseRegistry ?? null,
+    miniAppRegistry: props.miniAppRegistry ?? lazyMiniAppRegistry.value,
+    existingMediaPaths: explorer.dataset.existingMediaPaths,
+  }),
+);
+
+const copyReleaseReadiness = async () => {
+  const ok = await copyTextToClipboard(exportReleaseReadinessMarkdown(readiness.value));
+  if (ok) {
+    copiedReadiness.value = true;
+    pushToast('Đã copy Release Readiness Report (.md)', 'success');
+    setTimeout(() => {
+      copiedReadiness.value = false;
+    }, 1500);
+  }
+};
+
+const handleReadinessJump = (category: ReleaseCheckCategory) => {
+  if (category === 'parity') emit('openParity');
+  else if (category === 'host_api') emit('switchTab', 'atlas');
+  else if (category === 'codebase') emit('openCodebaseNavigator');
+  else if (category === 'flow') emit('switchTab', 'nodes');
+  else if (category === 'media') emit('openMediaSettings');
+};
+
+const READINESS_STATUS_META = {
+  ready: {
+    label: 'Sẵn sàng release',
+    cls: 'border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200',
+  },
+  caution: {
+    label: 'Cần lưu ý',
+    cls: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200',
+  },
+  blocked: {
+    label: 'Chặn release',
+    cls: 'border-rose-400 bg-rose-100 text-rose-900 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-200',
+  },
+} as const;
 
 const summary = computed(() =>
   buildDevDashboardSummary(explorer.dataset, {
@@ -53,6 +131,8 @@ const summary = computed(() =>
     devNotesByNodeId: explorer.devNotesByNodeId.value,
     workboard: { tasks: explorer.workboardTasks.value },
     parityTriageMap: triageMap.value,
+    existingMediaPaths: explorer.dataset.existingMediaPaths,
+    codebaseRegistry: props.codebaseRegistry ?? null,
   }),
 );
 
@@ -141,7 +221,7 @@ const openSourcePeekForNode = (nodeId: string) => {
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           @click="emit('switchTab', 'nodes')"
         >
           <Table2 class="h-3.5 w-3.5 text-indigo-500" />
@@ -149,7 +229,7 @@ const openSourcePeekForNode = (nodeId: string) => {
         </button>
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           @click="emit('switchTab', 'workboard')"
         >
           <Kanban class="h-3.5 w-3.5 text-cyan-500" />
@@ -157,7 +237,7 @@ const openSourcePeekForNode = (nodeId: string) => {
         </button>
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           @click="emit('openParity')"
         >
           <Scale class="h-3.5 w-3.5 text-amber-500" />
@@ -165,12 +245,78 @@ const openSourcePeekForNode = (nodeId: string) => {
         </button>
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-500 dark:bg-cyan-500 dark:text-slate-950"
+          class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-500 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
           @click="copyDevReport"
         >
           <Check v-if="copiedReport" class="h-3.5 w-3.5" />
           <Copy v-else class="h-3.5 w-3.5" />
           {{ copiedReport ? 'Đã copy Báo cáo' : 'Copy Báo cáo Dev (.md)' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Release Readiness Scorecard -->
+    <div
+      data-testid="release-readiness-card"
+      class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/80"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h4 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+            Release Readiness Scorecard
+          </h4>
+          <span
+            class="rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold"
+            :class="READINESS_STATUS_META[readiness.overallStatus].cls"
+          >
+            {{ READINESS_STATUS_META[readiness.overallStatus].label }} · {{ readiness.score }}/100
+          </span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">
+            {{ readiness.passCount }} Pass · {{ readiness.warnCount }} Warn · {{ readiness.failCount }} Fail
+          </span>
+        </div>
+        <button
+          type="button"
+          data-testid="copy-release-readiness-md"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          @click="copyReleaseReadiness"
+        >
+          <Check v-if="copiedReadiness" class="h-3 w-3 text-emerald-500" />
+          <Copy v-else class="h-3 w-3" />
+          {{ copiedReadiness ? 'Đã copy Scorecard' : 'Copy Release Report (.md)' }}
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <button
+          v-for="chk in readiness.checks"
+          :key="chk.id"
+          type="button"
+          class="rounded-xl border p-3 text-left transition hover:border-indigo-300 dark:hover:border-cyan-500/40"
+          :class="
+            chk.severity === 'fail'
+              ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-950/30'
+              : chk.severity === 'warn'
+                ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-950/20'
+                : 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-950/20'
+          "
+          @click="handleReadinessJump(chk.category)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100">
+              <span
+                class="h-2 w-2 rounded-full"
+                :class="chk.severity === 'fail' ? 'bg-rose-500' : chk.severity === 'warn' ? 'bg-amber-500' : 'bg-emerald-500'"
+              />
+              {{ chk.title }}
+            </span>
+            <span class="font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-200">
+              {{ chk.metric }}
+            </span>
+          </div>
+          <p class="mt-1 text-[10.5px] leading-snug text-slate-600 dark:text-slate-300">
+            {{ chk.detail }}
+          </p>
         </button>
       </div>
     </div>
@@ -224,6 +370,105 @@ const openSourcePeekForNode = (nodeId: string) => {
         </div>
         <div class="mt-0.5 text-[11px] text-cyan-800/80 dark:text-cyan-300/80">
           {{ summary.totals.linkedTaskNodes }} node có workTaskUrl
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 Coverage KPI Cards: Media & Codebase -->
+    <div class="grid gap-3 lg:grid-cols-2">
+      <div class="flex flex-col justify-between gap-2.5 rounded-xl border border-sky-200 bg-white p-4 dark:border-sky-500/30 dark:bg-slate-900/80">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5 text-[11px] font-bold text-sky-700 uppercase dark:text-sky-300">
+              <ImageIcon class="h-3.5 w-3.5" />
+              Độ phủ Media
+            </div>
+            <div class="mt-1 flex items-baseline gap-2">
+              <span class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                {{ summary.mediaCoverage.present }} / {{ summary.mediaCoverage.total }}
+              </span>
+              <span class="rounded-full bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                {{ summary.mediaCoverage.percent }}%
+              </span>
+            </div>
+            <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <template v-if="summary.mediaCoverage.missing > 0">
+                Còn thiếu {{ summary.mediaCoverage.missing }} ảnh/video trên đĩa
+              </template>
+              <template v-else>
+                Đầy đủ toàn bộ media được tham chiếu
+              </template>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
+            @click="emit('openMediaSettings')"
+          >
+            Cài đặt Media
+          </button>
+        </div>
+
+        <ul
+          v-if="summary.mediaCoverage.missingItems.length > 0"
+          class="max-h-28 space-y-1 overflow-y-auto border-t border-slate-100 pt-2 pr-1 dark:border-slate-800"
+        >
+          <li
+            v-for="item in summary.mediaCoverage.missingItems.slice(0, 6)"
+            :key="`${item.nodeId}::${item.src}`"
+            class="flex items-center justify-between gap-2 rounded-md bg-slate-50 px-2 py-1 text-[11px] dark:bg-slate-950/60"
+          >
+            <div class="min-w-0 truncate">
+              <span class="font-semibold text-slate-800 dark:text-slate-200">{{ item.nodeLabel }}</span>
+              <span class="ml-1 font-mono text-[10px] text-slate-500">{{ item.src }}</span>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 text-[10.5px] font-semibold text-indigo-600 hover:underline dark:text-cyan-300"
+              @click="emit('jumpToNode', item.nodeId)"
+            >
+              Mở
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div class="flex flex-col justify-between gap-2.5 rounded-xl border border-violet-200 bg-white p-4 dark:border-violet-500/30 dark:bg-slate-900/80">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5 text-[11px] font-bold text-violet-700 uppercase dark:text-violet-300">
+              <FolderGit2 class="h-3.5 w-3.5" />
+              Độ phủ Codebase (iOS / Android)
+            </div>
+            <template v-if="summary.codebaseCoverage">
+              <div class="mt-1 flex items-baseline gap-2">
+                <span class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                  {{ summary.codebaseCoverage.covered }} / {{ summary.codebaseCoverage.total }}
+                </span>
+                <span class="rounded-full bg-violet-50 px-2 py-0.5 font-mono text-[11px] font-bold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                  {{ summary.codebaseCoverage.percent }}%
+                </span>
+              </div>
+              <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                <span class="rounded bg-indigo-50 px-2 py-0.5 font-mono font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                  iOS {{ summary.codebaseCoverage.iosCovered }} / {{ summary.codebaseCoverage.iosTotal }}
+                </span>
+                <span class="rounded bg-emerald-50 px-2 py-0.5 font-mono font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  Android {{ summary.codebaseCoverage.androidCovered }} / {{ summary.codebaseCoverage.androidTotal }}
+                </span>
+              </div>
+            </template>
+            <div v-else class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Đang tải dữ liệu Source Map...
+            </div>
+          </div>
+          <button
+            type="button"
+            class="shrink-0 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-100 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25"
+            @click="emit('openCodebaseNavigator')"
+          >
+            Mở Codebase Navigator
+          </button>
         </div>
       </div>
     </div>
@@ -312,7 +557,7 @@ const openSourcePeekForNode = (nodeId: string) => {
           <button
             v-if="summary.pinnedSummaries.length > 0"
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200"
+            class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200 dark:hover:bg-cyan-500/25"
             @click="copyPinnedPrompt"
           >
             <Check v-if="copiedPinPrompt" class="h-3 w-3 text-emerald-500" />
@@ -388,7 +633,7 @@ const openSourcePeekForNode = (nodeId: string) => {
             </div>
             <button
               type="button"
-              class="shrink-0 rounded border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              class="shrink-0 rounded border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               @click="emit('jumpToNode', row.node.id)"
             >
               Mở

@@ -5,8 +5,10 @@ import {
   analyzePrImpact,
   evaluateCodeDrift,
   exportPrRegressionMarkdown,
+  exportScopedQaChecklistMarkdown,
   parseChangedFileList,
 } from '../src/core/prImpactEngine';
+import type { HostApiRegistryFile } from '../src/data/hostApiSchema';
 import type { MergedFlowDataset } from '../src/data/schema';
 
 const MOCK_DATASET: MergedFlowDataset = {
@@ -126,5 +128,101 @@ describe('prImpactEngine', () => {
     expect(report.items[0].status).toBe('missing_file');
     expect(report.items[1].nodeId).toBe('call-start');
     expect(report.items[1].status).toBe('stale');
+  });
+
+  it('matches changed files to Host API declarations and callers and exports scoped QA checklist Markdown', () => {
+    const hostApiRegistry: HostApiRegistryFile = {
+      schemaVersion: '1.0',
+      branchId: 'Nam-dev',
+      scanMeta: {
+        mode: 'git_ref',
+        scannedAt: '2026-12-29T05:00:00.000Z',
+      },
+      entries: [
+        {
+          id: 'GET /api/Old/Unused',
+          method: 'GET',
+          path: '/api/Old/Unused',
+          domain: 'other',
+          flowNodeIds: [],
+          ios: {
+            detectedStatus: 'unused',
+            declarations: [
+              {
+                file: 'VBot/Service/API/Endpoints/APIService+Config.swift',
+                line: 10,
+                symbol: 'getOld',
+                serviceName: 'APIService+Config',
+                isCommented: false,
+              },
+            ],
+            callerCount: 0,
+            callers: [],
+            commentedCallerCount: 0,
+          },
+        },
+        {
+          id: 'POST /api/Call/Start',
+          method: 'POST',
+          path: '/api/Call/Start',
+          domain: 'system',
+          flowNodeIds: ['call-start'],
+          android: {
+            detectedStatus: 'active',
+            declarations: [
+              {
+                file: 'app/src/main/java/com/vpmedia/vbot/domain/api/CallApiService.kt',
+                line: 20,
+                symbol: 'startCall',
+                serviceName: 'CallApiService',
+                isCommented: false,
+              },
+            ],
+            callerCount: 1,
+            callers: [
+              {
+                file: 'app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt',
+                line: 45,
+                snippet: 'api.startCall()',
+              },
+            ],
+            commentedCallerCount: 0,
+          },
+        },
+      ],
+    };
+
+    const index = buildImpactIndex(MOCK_DATASET, [], [], {});
+    const changed = parseChangedFileList(
+      [
+        'VBot/Service/API/Endpoints/APIService+Config.swift',
+        'app/src/main/java/com/vpmedia/vbot/ui/call/NewCallActivity.kt',
+        'docs/unrelated.md',
+      ].join('\n'),
+    );
+
+    const report = analyzePrImpact(index, changed, MOCK_DATASET, { hostApiRegistry });
+    expect(report.affectedHostApis.map((a) => a.entry.id)).toEqual([
+      'POST /api/Call/Start',
+      'GET /api/Old/Unused',
+    ]);
+    expect(report.affectedHostApis[0].matchKinds).toEqual(['caller']);
+    expect(report.affectedHostApis[1].matchKinds).toEqual(['declaration']);
+    expect(report.unmatchedFiles).toEqual(['docs/unrelated.md']);
+
+    const qaMd = exportScopedQaChecklistMarkdown(report, MOCK_DATASET, { branchLabel: 'Nam-dev' });
+    expect(qaMd).toContain('# Scoped QA Regression Checklist');
+    expect(qaMd).toContain('Nam-dev');
+    expect(qaMd).toContain('Luồng gọi đi chuẩn');
+    expect(qaMd).toContain('POST /api/Call/Start');
+    expect(qaMd).toContain('- [ ]');
+
+    const prMd = exportPrRegressionMarkdown(report);
+    expect(prMd).toContain('Host API bị ảnh hưởng');
+    expect(prMd).toContain('POST /api/Call/Start');
+
+    // Backward compat without hostApiRegistry
+    const plain = analyzePrImpact(index, changed, MOCK_DATASET);
+    expect(plain.affectedHostApis).toEqual([]);
   });
 });

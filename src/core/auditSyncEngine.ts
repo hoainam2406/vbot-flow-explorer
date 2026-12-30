@@ -120,6 +120,41 @@ export const PUBLIC_LEAK_FORBIDDEN_TOKENS: readonly string[] = [
   'MiniAppUiKitPanel',
   'internal-ma-ui-sandbox',
   'virtual:miniapp-ui-catalog',
+  'virtual:miniapp-registry',
+  '__vbot-dev/save-miniapps',
+  '__vbot-dev/miniapps/scan',
+  'MiniAppRegistryEditorDrawer',
+  'MiniAppManifestValidatorPanel',
+  'MiniAppStarterGeneratorPanel',
+  'MiniAppUiGuidelinesPanel',
+  'MINIAPP-UI-GUIDELINES',
+  'hWPuKo7SL4lPvs176L5epSN3OStLwhtl',
+  'us0ldnoyj97idvvhjm7wjnfs',
+  'tam2836x9f3Icten824YV2UDcuQX4WDx',
+  '__vbot-dev/vbot-work/meta',
+  '__vbot-dev/vbot-work/sync-tasks',
+  '__vbot-dev/vbot-work/create-task',
+  'crossEntityImpactEngine',
+  'codebaseAutoDraft',
+  'vbot-miniapp-repro/v1',
+  'HostApiLifecyclePanel',
+  'virtual:host-api-registry',
+  '__vbot-dev/host-apis',
+  '__vbot-dev/host-apis/scan',
+  '__vbot-dev/host-apis/save',
+  'host-apis.json',
+  'hostApiDraftStore',
+  'useHostApiWorkspace',
+  'buildHostApiCleanupTaskDraft',
+  'hostApiRegistrySave',
+  'hostApiScan',
+  'vbot-flow:host-api-draft',
+  'APIService+',
+  'sendUploadRequestt',
+  'CallAutomationApiService',
+  'RealtimeEventsPanel',
+  'virtual:realtime-events',
+  'realtime-events.json',
 ];
 
 function collectAllNodesWithBranch(
@@ -167,6 +202,7 @@ export function auditMiniAppConsistency(
   permissionProfiles: Record<string, MiniAppPermissionProfile>,
   sandboxCommands: readonly ContractCommandSpec[],
   coreSpecs: readonly CoreBridgeSpecItem[] = [],
+  betaAppIds?: ReadonlySet<string>,
 ): MiniAppConsistencyReport {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -188,6 +224,9 @@ export function auditMiniAppConsistency(
     'monitor_call_state_changed',
     'monitor_call_result',
     'user_contacts_updated',
+    'contact_config_updated',
+    'user_state_socket_event',
+    'socket_connection_changed',
     'setup_2fa',
     'mini_app_closed',
     'mini_app_error',
@@ -197,8 +236,14 @@ export function auditMiniAppConsistency(
   }
 
   for (const app of catalog) {
-    if (!permissionProfiles[app.id]) {
-      errors.push(`Mini App "${app.id}" thiếu profile phân quyền trong MINI_APP_PERMISSION_PROFILES`);
+    if (!Object.hasOwn(permissionProfiles, app.id)) {
+      if (betaAppIds?.has(app.id)) {
+        warnings.push(
+          `Mini App beta "${app.id}" chưa có profile phân quyền trong MINI_APP_PERMISSION_PROFILES`,
+        );
+      } else {
+        errors.push(`Mini App "${app.id}" thiếu profile phân quyền trong MINI_APP_PERMISSION_PROFILES`);
+      }
     }
     if (app.relatedNodeId && !findNodeById(dataset, app.relatedNodeId)) {
       errors.push(
@@ -216,7 +261,7 @@ export function auditMiniAppConsistency(
 
   for (const profileId of Object.keys(permissionProfiles)) {
     if (!catalogIds.has(profileId)) {
-      errors.push(`Permission profile "${profileId}" không tồn tại trong MINI_APP_CATALOG`);
+      errors.push(`Permission profile "${profileId}" không tồn tại trong data/miniapps.json`);
     }
   }
 
@@ -229,7 +274,7 @@ export function auditMiniAppConsistency(
       datasetMiniAppRefs += 1;
       if (!catalogIds.has(appId)) {
         errors.push(
-          `Node "${node.id}" tham chiếu miniAppId "${appId}" chưa có trong MINI_APP_CATALOG`,
+          `Node "${node.id}" tham chiếu miniAppId "${appId}" chưa có trong data/miniapps.json`,
         );
       }
     }

@@ -10,7 +10,8 @@ export type ImpactAxis =
   | 'bridge_method'
   | 'rbac_permission'
   | 'code_ref'
-  | 'miniapp';
+  | 'miniapp'
+  | 'sdk';
 
 export type ConcreteImpactAxis = Exclude<ImpactAxis, 'all'>;
 

@@ -7,11 +7,11 @@ import {
   CheckCircle2,
   Compass,
   Download,
-  ExternalLink,
   FileText,
   GitBranch,
   History,
   Layers,
+  Link2,
   Loader2,
   Maximize2,
   Minimize2,
@@ -19,16 +19,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
-  PhoneCall,
   Plus,
   RotateCcw,
   Save,
-  Search,
   Trash2,
   Undo2,
   Upload,
 } from 'lucide-vue-next';
-import { downloadTextFile } from '../core/downloadHelper';
+import { copyTextToClipboard, downloadTextFile } from '../core/downloadHelper';
 import {
   deleteCompatibilityRow,
   deleteSdkCapability,
@@ -51,16 +49,10 @@ import {
   exportSdkRegistryMarkdown,
   filterSdks,
   flattenSdkReleases,
-  SDK_COMPAT_STATUS_LABELS,
   SDK_DISTRIBUTION_LABELS,
-  SDK_GROUP_LABELS,
   SDK_LIFECYCLE_LABELS,
-  SDK_PLATFORM_LABELS,
-  SDK_RELEASE_CHANNEL_LABELS,
-  SDK_RELEASE_STATUS_LABELS,
   SDK_ROLE_LABELS,
   SDK_VISIBILITY_LABELS,
-  sortSdkReleasesDesc,
 } from '../core/sdkEngine';
 import type {
   SdkCapability,
@@ -78,11 +70,15 @@ import type {
 } from '../data/sdkSchema';
 import { useToast } from '../composables/useToast';
 import SdkCapabilitiesPanel from './SdkCapabilitiesPanel.vue';
+import SdkCatalogSidebar from './sdk/SdkCatalogSidebar.vue';
 import SdkEditorDrawer, {
   type SdkEditorMode,
   type SdkEditorPayload,
 } from './SdkEditorDrawer.vue';
 import SdkFlowsPanel from './SdkFlowsPanel.vue';
+import SdkMatrixTab from './sdk/SdkMatrixTab.vue';
+import SdkOverviewTab from './sdk/SdkOverviewTab.vue';
+import SdkReleasesTab from './sdk/SdkReleasesTab.vue';
 import SdkVersionComparePanel from './SdkVersionComparePanel.vue';
 
 export type SdkManagerTab = 'catalog' | 'releases' | 'matrix';
@@ -169,40 +165,10 @@ const filteredSdks = computed(() =>
   }),
 );
 
-const callSdks = computed(() => filteredSdks.value.filter((s) => s.group === 'call'));
-const miniAppSdks = computed(() => filteredSdks.value.filter((s) => s.group === 'miniapp'));
-
-const sidebarGroupSections = computed(() =>
-  [
-    {
-      id: 'call' as const,
-      label: SDK_GROUP_LABELS.call,
-      icon: PhoneCall,
-      headingCls: 'text-indigo-700 dark:text-indigo-300',
-      activeCls:
-        'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30 dark:border-indigo-400 dark:bg-indigo-500/15',
-      sdks: callSdks.value,
-    },
-    {
-      id: 'miniapp' as const,
-      label: SDK_GROUP_LABELS.miniapp,
-      icon: ArrowLeftRight,
-      headingCls: 'text-cyan-700 dark:text-cyan-300',
-      activeCls:
-        'border-cyan-500 bg-cyan-50/70 ring-1 ring-cyan-500/30 dark:border-cyan-400 dark:bg-cyan-500/15',
-      sdks: miniAppSdks.value,
-    },
-  ].filter((section) => section.sdks.length > 0),
-);
-
 const selectedSdk = computed<SdkPackage | null>(() => {
   const exact = filteredSdks.value.find((s) => s.id === selectedSdkId.value);
   return exact ?? filteredSdks.value[0] ?? null;
 });
-
-const selectedSdkReleasesSorted = computed<SdkReleaseEntry[]>(() =>
-  selectedSdk.value ? sortSdkReleasesDesc(selectedSdk.value.releases) : [],
-);
 
 const releaseTargetSdk = computed<SdkPackage | null>(() => {
   if (releaseSdkFilter.value !== 'all') {
@@ -253,6 +219,14 @@ const setDetailTab = (tab: SdkDetailSubTab) => {
 
 const close = () => {
   emit('update:open', false);
+};
+
+const copyShareLink = async () => {
+  const ok = await copyTextToClipboard(window.location.href);
+  pushToast(
+    ok ? 'Đã sao chép liên kết chia sẻ' : 'Không thể sao chép liên kết',
+    ok ? 'success' : 'error',
+  );
 };
 
 const openCreateSdk = () => {
@@ -581,19 +555,6 @@ const onImportFileSelected = async (event: Event) => {
   emit('importJson', raw);
 };
 
-const compatBadgeClass = (status: SdkCompatibilityStatus) => {
-  if (status === 'verified') {
-    return 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30';
-  }
-  if (status === 'testing') {
-    return 'bg-sky-50 text-sky-700 ring-1 ring-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30';
-  }
-  if (status === 'warning') {
-    return 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30';
-  }
-  return 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30';
-};
-
 const lifecycleBadgeClass = (status: SdkPackage['lifecycleStatus']) => {
   if (status === 'active') {
     return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300';
@@ -605,15 +566,6 @@ const lifecycleBadgeClass = (status: SdkPackage['lifecycleStatus']) => {
     return 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300';
   }
   return 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300';
-};
-
-const shortPlatformTag = (platform: SdkPackage['platform']): string => {
-  if (platform === 'ios') return 'iOS';
-  if (platform === 'android') return 'AND';
-  if (platform === 'web') return 'WEB';
-  if (platform === 'flutter') return 'FLT';
-  if (platform === 'react_native') return 'RN';
-  return 'DSK';
 };
 
 const onKeyDown = (event: KeyboardEvent) => {
@@ -758,6 +710,15 @@ onBeforeUnmount(() => {
         </button>
         <button
           type="button"
+          title="Sao chép liên kết chia sẻ"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white"
+          @click="copyShareLink"
+        >
+          <Link2 class="h-3.5 w-3.5" />
+          <span class="hidden md:inline">Copy link</span>
+        </button>
+        <button
+          type="button"
           title="Xuất báo cáo Markdown"
           class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white"
           @click="handleExportMarkdown"
@@ -885,241 +846,16 @@ onBeforeUnmount(() => {
         class="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row"
       >
         <!-- Left Collapsible SDK Sidebar -->
-        <aside
-          class="flex shrink-0 flex-col border-b border-slate-200 bg-white transition-all duration-200 lg:border-r lg:border-b-0 dark:border-slate-800 dark:bg-[#0b1120]"
-          :class="sidebarCollapsed ? 'lg:w-14' : 'lg:w-[340px] xl:w-[360px]'"
-        >
-          <!-- Sidebar Top Toggle Bar -->
-          <div
-            class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 px-3 py-2 dark:border-slate-800/80"
-            :class="sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''"
-          >
-            <span
-              v-if="!sidebarCollapsed"
-              class="text-xs font-bold text-slate-800 dark:text-slate-100"
-            >
-              Danh sách SDK ({{ filteredSdks.length }}/{{ props.registry.sdks.length }})
-            </span>
-            <button
-              type="button"
-              :title="sidebarCollapsed ? 'Mở rộng danh sách SDK' : 'Thu gọn danh sách SDK'"
-              :aria-label="sidebarCollapsed ? 'Mở rộng danh sách SDK' : 'Thu gọn danh sách SDK'"
-              class="hidden rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 lg:inline-flex dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              @click="sidebarCollapsed = !sidebarCollapsed"
-            >
-              <PanelLeftOpen v-if="sidebarCollapsed" class="h-4 w-4" />
-              <PanelLeftClose v-else class="h-4 w-4" />
-            </button>
-          </div>
-
-          <!-- Collapsed Icon Rail (Desktop lg+) -->
-          <div
-            v-if="sidebarCollapsed"
-            class="hidden min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-1.5 py-3 lg:flex"
-          >
-            <button
-              v-for="sdk in filteredSdks"
-              :key="sdk.id"
-              type="button"
-              :title="`${sdk.name} — v${sdk.currentVersion} (${sdk.flows.length} luồng)`"
-              class="flex h-9 w-10 shrink-0 flex-col items-center justify-center rounded-lg border text-[10px] font-bold transition"
-              :class="
-                selectedSdk?.id === sdk.id
-                  ? sdk.group === 'call'
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-500/30 dark:border-indigo-400 dark:bg-indigo-500/20 dark:text-indigo-200'
-                    : 'border-cyan-500 bg-cyan-50 text-cyan-700 ring-1 ring-cyan-500/30 dark:border-cyan-400 dark:bg-cyan-500/20 dark:text-cyan-200'
-                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400'
-              "
-              @click="selectedSdkId = sdk.id"
-            >
-              <span>{{ shortPlatformTag(sdk.platform) }}</span>
-              <span class="text-[8px] font-medium opacity-75">
-                {{ sdk.group === 'call' ? 'CALL' : 'MINI' }}
-              </span>
-            </button>
-          </div>
-
-          <!-- Expanded Filters + Scrollable SDK List -->
-          <template v-else>
-            <div class="shrink-0 space-y-2 border-b border-slate-200/80 p-3 dark:border-slate-800/80">
-              <div class="relative">
-                <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  v-model="catalogQuery"
-                  type="text"
-                  placeholder="Tìm tên SDK, package, repo, OS..."
-                  class="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div class="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold dark:border-slate-800 dark:bg-slate-900">
-                <button
-                  type="button"
-                  class="whitespace-nowrap rounded-md px-2 py-1 text-center transition"
-                  :class="
-                    groupFilter === 'all'
-                      ? 'bg-slate-900 text-white dark:bg-slate-700'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  "
-                  @click="groupFilter = 'all'"
-                >
-                  Tất cả ({{ props.registry.sdks.length }})
-                </button>
-                <button
-                  type="button"
-                  class="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1 transition"
-                  :class="
-                    groupFilter === 'call'
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  "
-                  @click="groupFilter = 'call'"
-                >
-                  <PhoneCall class="h-3 w-3 shrink-0" />
-                  <span>SDK Call (OS)</span>
-                </button>
-                <button
-                  type="button"
-                  class="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1 transition"
-                  :class="
-                    groupFilter === 'miniapp'
-                      ? 'bg-cyan-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  "
-                  @click="groupFilter = 'miniapp'"
-                >
-                  <ArrowLeftRight class="h-3 w-3 shrink-0" />
-                  <span>SDK Mini App</span>
-                </button>
-              </div>
-
-              <div class="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[10.5px] font-semibold dark:border-slate-800 dark:bg-slate-900">
-                <button
-                  type="button"
-                  class="whitespace-nowrap rounded-md px-2 py-1 text-center transition"
-                  :class="
-                    visibilityFilter === 'all'
-                      ? 'bg-slate-900 text-white dark:bg-slate-700'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  "
-                  @click="visibilityFilter = 'all'"
-                >
-                  Mọi phạm vi
-                </button>
-                <button
-                  type="button"
-                  class="whitespace-nowrap rounded-md px-2 py-1 text-center transition"
-                  :class="
-                    visibilityFilter === 'private'
-                      ? 'bg-slate-900 text-white dark:bg-slate-700'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  "
-                  @click="visibilityFilter = 'private'"
-                >
-                  Nội bộ
-                </button>
-                <button
-                  type="button"
-                  class="whitespace-nowrap rounded-md px-2 py-1 text-center transition"
-                  :class="
-                    visibilityFilter === 'public'
-                      ? 'bg-amber-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  "
-                  @click="visibilityFilter = 'public'"
-                >
-                  Public
-                </button>
-              </div>
-            </div>
-
-            <div class="max-h-72 min-h-0 flex-1 space-y-3 overflow-y-auto p-3 lg:max-h-none">
-              <div v-for="section in sidebarGroupSections" :key="section.id" class="space-y-1.5">
-                <div
-                  class="flex items-center gap-1.5 px-1 text-[10.5px] font-bold tracking-wider uppercase"
-                  :class="section.headingCls"
-                >
-                  <component :is="section.icon" class="h-3.5 w-3.5" />
-                  <span>{{ section.label }}</span>
-                </div>
-                <div class="space-y-1.5">
-                  <button
-                    v-for="sdk in section.sdks"
-                    :key="sdk.id"
-                    type="button"
-                    class="w-full min-w-0 rounded-lg border p-2.5 text-left transition"
-                    :class="
-                      selectedSdk?.id === sdk.id
-                        ? section.activeCls
-                        : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-slate-700'
-                    "
-                    @click="selectedSdkId = sdk.id"
-                  >
-                    <!-- Row 1: SDK Name + Version Pill -->
-                    <div class="flex items-center justify-between gap-2">
-                      <span
-                        class="min-w-0 flex-1 truncate text-xs font-bold text-slate-900 dark:text-slate-100"
-                        :title="sdk.name"
-                      >
-                        {{ sdk.name }}
-                      </span>
-                      <span
-                        class="max-w-[120px] shrink-0 truncate rounded-md bg-emerald-100 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                        :title="sdk.currentVersion"
-                      >
-                        v{{ sdk.currentVersion }}
-                      </span>
-                    </div>
-
-                    <!-- Row 2: Platform + Visibility + Flows/Snapshots Counts -->
-                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-                      <span class="rounded bg-slate-200/80 px-1.5 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {{ SDK_PLATFORM_LABELS[sdk.platform] }}
-                      </span>
-                      <span
-                        class="rounded px-1.5 py-0.5 font-semibold"
-                        :class="
-                          sdk.visibility === 'public'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                        "
-                      >
-                        {{ sdk.visibility === 'public' ? 'Public' : 'Nội bộ' }}
-                      </span>
-                      <span class="ml-auto text-slate-500 dark:text-slate-400">
-                        {{ sdk.flows.length }} luồng · {{ sdk.versionSnapshots.length }} mốc
-                      </span>
-                    </div>
-
-                    <!-- Row 3: Package Name -->
-                    <div
-                      class="mt-1 truncate font-mono text-[10.5px] text-slate-500 dark:text-slate-400"
-                      :title="sdk.packageName"
-                    >
-                      {{ sdk.packageName }}
-                    </div>
-
-                    <!-- Row 4: Full-width Published Drift Badge (no horizontal squeeze) -->
-                    <span
-                      v-if="hasVersionDrift(sdk)"
-                      :title="`Đã publish: ${sdk.publishedVersion}`"
-                      class="mt-1.5 block max-w-full truncate rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                    >
-                      Pub: {{ sdk.publishedVersion }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div
-                v-if="filteredSdks.length === 0"
-                class="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400"
-              >
-                Không tìm thấy SDK nào khớp bộ lọc.
-              </div>
-            </div>
-          </template>
-        </aside>
+        <SdkCatalogSidebar
+          :sdks="filteredSdks"
+          :total-count="props.registry.sdks.length"
+          :selected-sdk-id="selectedSdk?.id ?? selectedSdkId"
+          v-model:collapsed="sidebarCollapsed"
+          v-model:group-filter="groupFilter"
+          v-model:visibility-filter="visibilityFilter"
+          v-model:query="catalogQuery"
+          @update:selected-sdk-id="selectedSdkId = $event"
+        />
 
         <!-- Right Full-Width Detail Workspace -->
         <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-[#0f172a]">
@@ -1284,178 +1020,13 @@ onBeforeUnmount(() => {
 
             <!-- Independently Scrollable Full-Width Detail Content -->
             <div class="min-h-0 flex-1 overflow-y-auto p-5 lg:p-6">
-              <div v-if="detailTab === 'overview'" class="space-y-4">
-                <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div class="rounded-lg border border-slate-200/70 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                    <div class="text-[10px] font-semibold text-slate-500 uppercase">Source / Hiện tại</div>
-                    <div class="mt-0.5 font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                      v{{ selectedSdk.currentVersion }}
-                    </div>
-                  </div>
-                  <div class="rounded-lg border border-slate-200/70 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                    <div class="text-[10px] font-semibold text-slate-500 uppercase">Đã Publish</div>
-                    <div
-                      class="mt-0.5 font-mono text-xs font-bold"
-                      :class="
-                        hasVersionDrift(selectedSdk)
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-slate-800 dark:text-slate-200'
-                      "
-                    >
-                      {{ selectedSdk.publishedVersion || '-' }}
-                    </div>
-                  </div>
-                  <div class="rounded-lg border border-slate-200/70 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                    <div class="text-[10px] font-semibold text-slate-500 uppercase">Tối thiểu hỗ trợ</div>
-                    <div class="mt-0.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-200">
-                      v{{ selectedSdk.minSupportedVersion }}
-                    </div>
-                  </div>
-                  <div class="rounded-lg border border-slate-200/70 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                    <div class="text-[10px] font-semibold text-slate-500 uppercase">Yêu cầu OS</div>
-                    <div class="mt-0.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      {{ selectedSdk.minOsVersion }}
-                    </div>
-                  </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-                  <span><strong>Phụ trách:</strong> {{ selectedSdk.owner }}</span>
-                  <span v-if="selectedSdk.trackingBranch">
-                    <strong>Nhánh:</strong>
-                    <code class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">{{ selectedSdk.trackingBranch }}</code>
-                  </span>
-                  <span v-if="selectedSdk.sourceRepo">
-                    <strong>Source:</strong>
-                    <code class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">{{ selectedSdk.sourceRepo }}</code>
-                  </span>
-                  <span v-if="selectedSdk.publishRepo">
-                    <strong>Publish:</strong>
-                    <code class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">{{ selectedSdk.publishRepo }}</code>
-                  </span>
-                  <a
-                    v-if="selectedSdk.repoUrl"
-                    :href="selectedSdk.repoUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-cyan-400"
-                  >
-                    Repository <ExternalLink class="h-3 w-3" />
-                  </a>
-                </div>
-
-                <div v-if="selectedSdk.coreDependencies.length > 0">
-                  <div class="mb-1.5 text-[11px] font-bold text-slate-500 uppercase">
-                    Thành phần lõi / Dependencies
-                  </div>
-                  <div class="flex flex-wrap gap-1.5">
-                    <span
-                      v-for="dep in selectedSdk.coreDependencies"
-                      :key="dep"
-                      class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                    >
-                      {{ dep }}
-                    </span>
-                  </div>
-                </div>
-
-                <div v-if="selectedSdk.relatedNodeIds.length > 0">
-                  <div class="mb-1.5 text-[11px] font-bold text-slate-500 uppercase">
-                    Luồng liên quan trên Sơ đồ
-                  </div>
-                  <div class="flex flex-wrap gap-1.5">
-                    <button
-                      v-for="nodeId in selectedSdk.relatedNodeIds"
-                      :key="nodeId"
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500/25 dark:hover:text-cyan-200"
-                      @click="emit('jumpNode', nodeId)"
-                    >
-                      {{ nodeId }}
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Release list for selected SDK -->
-                <div class="border-t border-slate-200 pt-4 dark:border-slate-800">
-                  <div class="mb-2.5 flex items-center justify-between">
-                    <h3 class="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                      Lịch sử phát hành ({{ selectedSdk.releases.length }})
-                    </h3>
-                  </div>
-
-                  <div class="space-y-2.5">
-                    <div
-                      v-for="rel in selectedSdkReleasesSorted"
-                      :key="rel.version"
-                      class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50"
-                    >
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                            v{{ rel.version }}
-                          </span>
-                          <span class="text-[11px] text-slate-500 dark:text-slate-400">
-                            {{ rel.releaseDate }}
-                          </span>
-                          <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                            {{ SDK_RELEASE_CHANNEL_LABELS[rel.channel] }}
-                          </span>
-                          <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                            {{ SDK_RELEASE_STATUS_LABELS[rel.status] }}
-                          </span>
-                          <span
-                            v-if="rel.breakingChanges.length > 0"
-                            class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
-                          >
-                            {{ rel.breakingChanges.length }} Breaking
-                          </span>
-                        </div>
-
-                        <div class="flex items-center gap-1">
-                          <button
-                            type="button"
-                            title="Sửa release"
-                            class="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
-                            @click="openEditRelease(selectedSdk, rel)"
-                          >
-                            <Pencil class="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Xóa release"
-                            class="rounded p-1 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-500/20"
-                            @click="handleDeleteRelease(selectedSdk, rel.version)"
-                          >
-                            <Trash2 class="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <p class="mt-1.5 text-xs text-slate-700 dark:text-slate-300">
-                        {{ rel.summary }}
-                      </p>
-
-                      <ul v-if="rel.highlights.length > 0" class="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-slate-600 dark:text-slate-400">
-                        <li v-for="h in rel.highlights" :key="h">{{ h }}</li>
-                      </ul>
-
-                      <div
-                        v-if="rel.breakingChanges.length > 0"
-                        class="mt-2 rounded-md border border-rose-200 bg-rose-50 p-2 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/12 dark:text-rose-200"
-                      >
-                        <div class="font-bold">Breaking Changes:</div>
-                        <ul class="mt-0.5 list-disc space-y-0.5 pl-4">
-                          <li v-for="b in rel.breakingChanges" :key="b">{{ b }}</li>
-                        </ul>
-                        <p v-if="rel.migrationNotes" class="mt-1 font-medium">
-                          Nâng cấp: {{ rel.migrationNotes }}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <SdkOverviewTab
+                v-if="detailTab === 'overview'"
+                :sdk="selectedSdk"
+                @jump-node="emit('jumpNode', $event)"
+                @edit-release="openEditRelease(selectedSdk, $event)"
+                @delete-release="handleDeleteRelease(selectedSdk, $event)"
+              />
 
               <SdkCapabilitiesPanel
                 v-else-if="detailTab === 'capabilities'"
@@ -1501,290 +1072,30 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- TAB 2: RELEASES & BREAKING CHANGES (FULL-PAGE) -->
-      <div
+      <SdkReleasesTab
         v-else-if="activeTab === 'releases'"
-        class="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-[#0d1424]">
-          <div class="flex flex-wrap items-center gap-2">
-            <select
-              v-model="releaseSdkFilter"
-              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="all">Tất cả SDK</option>
-              <option v-for="sdk in props.registry.sdks" :key="sdk.id" :value="sdk.id">
-                {{ sdk.name }}
-              </option>
-            </select>
-
-            <select
-              v-model="releaseChannelFilter"
-              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="all">Mọi kênh</option>
-              <option v-for="(label, key) in SDK_RELEASE_CHANNEL_LABELS" :key="key" :value="key">
-                {{ label }}
-              </option>
-            </select>
-
-            <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-xs font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
-              <input v-model="releaseBreakingOnly" type="checkbox" class="rounded" />
-              <span>Chỉ bản có Breaking Changes</span>
-            </label>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <div class="relative w-56">
-              <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                v-model="releaseQuery"
-                type="text"
-                placeholder="Lọc changelog, version..."
-                class="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <button
-              v-if="releaseTargetSdk"
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950"
-              @click="openCreateRelease(releaseTargetSdk)"
-            >
-              <Plus class="h-3.5 w-3.5" />
-              Thêm Release
-            </button>
-          </div>
-        </div>
-
-        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
-            <div
-              v-for="item in filteredReleases"
-              :key="`${item.sdk.id}-${item.release.version}`"
-              class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70"
-            >
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span
-                    class="rounded px-2 py-0.5 text-[10.5px] font-bold"
-                    :class="
-                      item.sdk.group === 'call'
-                        ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300'
-                        : 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300'
-                    "
-                  >
-                    {{ item.sdk.group === 'call' ? 'SDK Call' : 'SDK Mini App' }}
-                  </span>
-                  <span class="text-xs font-bold text-slate-900 dark:text-white">{{ item.sdk.name }}</span>
-                  <span class="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    v{{ item.release.version }}
-                  </span>
-                  <span class="text-[11px] text-slate-500 dark:text-slate-400">
-                    {{ item.release.releaseDate }}
-                  </span>
-                  <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    {{ SDK_RELEASE_CHANNEL_LABELS[item.release.channel] }}
-                  </span>
-                  <span
-                    v-if="item.release.breakingChanges.length > 0"
-                    class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
-                  >
-                    Breaking Change
-                  </span>
-                </div>
-
-                <div class="flex items-center gap-1">
-                  <a
-                    v-if="item.release.workTaskUrl"
-                    :href="item.release.workTaskUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-slate-50 dark:border-slate-700 dark:text-cyan-400 dark:hover:bg-slate-800 dark:hover:text-cyan-300"
-                  >
-                    Task <ExternalLink class="h-3 w-3" />
-                  </a>
-                  <button
-                    type="button"
-                    class="rounded p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                    @click="openEditRelease(item.sdk, item.release)"
-                  >
-                    <Pencil class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/20"
-                    @click="handleDeleteRelease(item.sdk, item.release.version)"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <p class="mt-2 text-xs text-slate-700 dark:text-slate-300">
-                {{ item.release.summary }}
-              </p>
-
-              <div class="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div v-if="item.release.highlights.length > 0" class="text-[11px]">
-                  <div class="font-bold text-slate-600 dark:text-slate-300">Điểm mới:</div>
-                  <ul class="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-600 dark:text-slate-400">
-                    <li v-for="h in item.release.highlights" :key="h">{{ h }}</li>
-                  </ul>
-                </div>
-                <div v-if="item.release.fixes.length > 0" class="text-[11px]">
-                  <div class="font-bold text-slate-600 dark:text-slate-300">Sửa lỗi:</div>
-                  <ul class="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-600 dark:text-slate-400">
-                    <li v-for="f in item.release.fixes" :key="f">{{ f }}</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div
-                v-if="item.release.breakingChanges.length > 0"
-                class="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-[11px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/12 dark:text-rose-200"
-              >
-                <div class="font-bold">Breaking Changes:</div>
-                <ul class="mt-0.5 list-disc space-y-0.5 pl-4">
-                  <li v-for="b in item.release.breakingChanges" :key="b">{{ b }}</li>
-                </ul>
-                <p v-if="item.release.migrationNotes" class="mt-1 font-medium">
-                  Hướng dẫn nâng cấp: {{ item.release.migrationNotes }}
-                </p>
-              </div>
-            </div>
-
-            <div
-              v-if="filteredReleases.length === 0"
-              class="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400"
-            >
-              Không có bản release nào khớp điều kiện lọc.
-            </div>
-          </div>
-      </div>
+        :sdks="props.registry.sdks"
+        :releases="filteredReleases"
+        v-model:sdk-filter="releaseSdkFilter"
+        v-model:channel-filter="releaseChannelFilter"
+        v-model:breaking-only="releaseBreakingOnly"
+        v-model:query="releaseQuery"
+        :has-release-target="Boolean(releaseTargetSdk)"
+        @create-release="releaseTargetSdk && openCreateRelease(releaseTargetSdk)"
+        @edit-release="openEditRelease"
+        @delete-release="handleDeleteRelease"
+      />
 
       <!-- TAB 3: COMPATIBILITY MATRIX (FULL-PAGE) -->
-      <div
+      <SdkMatrixTab
         v-else
-        class="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-[#0d1424]">
-          <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold dark:border-slate-800 dark:bg-slate-900">
-            <button
-              type="button"
-              class="rounded-md px-2.5 py-1.5 transition"
-              :class="matrixStatusFilter === 'all' ? 'bg-slate-900 text-white dark:bg-slate-700' : 'text-slate-600 dark:text-slate-400'"
-              @click="matrixStatusFilter = 'all'"
-            >
-              Tất cả ({{ props.registry.compatibilityMatrix.length }})
-            </button>
-            <button
-              v-for="(label, statusKey) in SDK_COMPAT_STATUS_LABELS"
-              :key="statusKey"
-              type="button"
-              class="rounded-md px-2.5 py-1.5 transition"
-              :class="matrixStatusFilter === statusKey ? 'bg-slate-900 text-white dark:bg-slate-700' : 'text-slate-600 dark:text-slate-400'"
-              @click="matrixStatusFilter = statusKey"
-            >
-              {{ label }}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950"
-            @click="openCreateCompat"
-          >
-            <Plus class="h-3.5 w-3.5" />
-            Thêm dòng tương thích
-          </button>
-        </div>
-
-        <div class="min-h-0 flex-1 overflow-auto p-5">
-          <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70">
-            <table class="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-800">
-              <thead class="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase dark:bg-slate-950/60 dark:text-slate-400">
-                <tr>
-                  <th class="px-3 py-2.5">Host Release</th>
-                  <th class="px-3 py-2.5">Trạng thái</th>
-                  <th class="px-3 py-2.5">Call iOS</th>
-                  <th class="px-3 py-2.5">Call Android</th>
-                  <th class="px-3 py-2.5">VbMaSDK iOS</th>
-                  <th class="px-3 py-2.5">vb-ma-android-sdk</th>
-                  <th class="px-3 py-2.5">@vbotma/sdk</th>
-                  <th class="px-3 py-2.5">Min OS</th>
-                  <th class="px-3 py-2.5">Ghi chú</th>
-                  <th class="px-3 py-2.5 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-                <tr
-                  v-for="row in filteredMatrixRows"
-                  :key="row.id"
-                  class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                >
-                  <td class="px-3 py-2.5 align-top">
-                    <div class="font-bold text-slate-900 dark:text-slate-100">{{ row.hostRelease }}</div>
-                    <div v-if="row.branch" class="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
-                      {{ row.branch }}
-                    </div>
-                  </td>
-                  <td class="px-3 py-2.5 align-top">
-                    <span
-                      class="inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
-                      :class="compatBadgeClass(row.status)"
-                    >
-                      {{ SDK_COMPAT_STATUS_LABELS[row.status] }}
-                    </span>
-                    <div v-if="row.verifiedAt" class="mt-1 font-mono text-[10px] text-slate-400">
-                      {{ row.verifiedAt }}
-                    </div>
-                  </td>
-                  <td class="px-3 py-2.5 align-top font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                    {{ row.callIosVersion }}
-                  </td>
-                  <td class="px-3 py-2.5 align-top font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                    {{ row.callAndroidVersion }}
-                  </td>
-                  <td class="px-3 py-2.5 align-top font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                    {{ row.miniAppHostIosVersion }}
-                  </td>
-                  <td class="px-3 py-2.5 align-top font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                    {{ row.miniAppHostAndroidVersion }}
-                  </td>
-                  <td class="px-3 py-2.5 align-top font-mono text-[11px] text-cyan-700 dark:text-cyan-300">
-                    {{ row.miniAppWebSdkRange }}
-                  </td>
-                  <td class="px-3 py-2.5 align-top text-[11px] text-slate-600 dark:text-slate-300">
-                    <div>{{ row.minIosOs }}</div>
-                    <div>{{ row.minAndroidApi }}</div>
-                  </td>
-                  <td class="max-w-xs px-3 py-2.5 align-top text-[11px] text-slate-600 dark:text-slate-300">
-                    {{ row.notes ?? '-' }}
-                  </td>
-                  <td class="px-3 py-2.5 align-top text-right">
-                    <div class="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        title="Sửa dòng"
-                        class="rounded p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                        @click="openEditCompat(row)"
-                      >
-                        <Pencil class="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Xóa dòng"
-                        class="rounded p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/20"
-                        @click="handleDeleteCompatRow(row)"
-                      >
-                        <Trash2 class="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+        :rows="filteredMatrixRows"
+        :total-count="props.registry.compatibilityMatrix.length"
+        v-model:status-filter="matrixStatusFilter"
+        @create-row="openCreateCompat"
+        @edit-row="openEditCompat"
+        @delete-row="handleDeleteCompatRow"
+      />
     </div>
 
     <SdkEditorDrawer

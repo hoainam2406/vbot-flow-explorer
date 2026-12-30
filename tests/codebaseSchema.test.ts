@@ -118,7 +118,7 @@ describe('codebaseSchema', () => {
     reg.files.push({
       ...reg.files[0],
       id: 'ios-app-delegate-dup-path',
-      path: './VBot/AppDelegate/AppDelegate.swift',
+      path: 'vbot/appdelegate/appdelegate.swift',
     });
     reg.files.push({ ...reg.files[0] });
     reg.playbooks.push({ ...reg.playbooks[0] });

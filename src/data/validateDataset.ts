@@ -5,7 +5,7 @@ import {
   type AppManifest,
   type FlowModuleFile,
   type SubtreeDefinition,
-} from "./schema";
+} from "./schema.ts";
 
 export function validateDataset(
   rawManifest: unknown,
@@ -38,7 +38,9 @@ export function validateDataset(
   };
 
   registerNode(manifest.rootNode.id, "rootNode");
-  manifest.branches.forEach((b) => registerNode(b.id, `branches/${b.id}`));
+  manifest.branches.forEach((b) => {
+    registerNode(b.id, `branches/${b.id}`);
+  });
 
   const subtrees: Record<string, SubtreeDefinition> = {
     ...(manifest.inlineSubtrees ?? {}),
@@ -53,7 +55,9 @@ export function validateDataset(
   }
 
   for (const [parentId, subtree] of Object.entries(subtrees)) {
-    subtree.nodes.forEach((n) => registerNode(n.id, `subtree/${parentId}`));
+    subtree.nodes.forEach((n) => {
+      registerNode(n.id, `subtree/${parentId}`);
+    });
   }
 
   // Validate references
@@ -110,7 +114,9 @@ export function validateDataset(
     }
   };
   checkRelated([manifest.rootNode, ...manifest.branches]);
-  Object.values(subtrees).forEach((s) => checkRelated(s.nodes));
+  Object.values(subtrees).forEach((s) => {
+    checkRelated(s.nodes);
+  });
 
   const seenParityCodes = new Map<string, string>();
   const checkParityCodes = (
@@ -133,7 +139,9 @@ export function validateDataset(
     }
   };
   checkParityCodes([manifest.rootNode, ...manifest.branches]);
-  Object.values(subtrees).forEach((s) => checkParityCodes(s.nodes));
+  Object.values(subtrees).forEach((s) => {
+    checkParityCodes(s.nodes);
+  });
 
   return errors;
 }

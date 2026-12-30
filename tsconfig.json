@@ -24,6 +24,7 @@
     "plugins/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",
+    "e2e/**/*.ts",
     "*.ts"
   ]
 }

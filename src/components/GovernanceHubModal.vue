@@ -8,13 +8,20 @@ import {
   GitCompare,
   Kanban,
   LayoutDashboard,
+  Link2,
   Table2,
   Terminal,
   Webhook,
 } from 'lucide-vue-next';
 import { FLOW_EXPLORER_KEY } from '../composables/useFlowExplorer';
+import { useToast } from '../composables/useToast';
+import { copyTextToClipboard } from '../core/downloadHelper';
 import type { DraftPatch } from '../core/datasetDraftStore';
+import type { HostApiCleanupDiffReport } from '../core/hostApiEngine';
 import type { SourcePeekLaunchContext } from '../core/sourcePeekClient';
+import type { VbotWorkTaskDraft } from '../core/vbotWorkTemplates';
+import type { CodebaseRegistryFile } from '../data/codebaseSchema';
+import type { HostApiRegistryFile } from '../data/hostApiSchema';
 import type { FlowBranchInfo } from '../data/schema';
 import ApiAtlasPanel from './ApiAtlasPanel.vue';
 import BulkNodeTablePanel from './BulkNodeTablePanel.vue';
@@ -40,14 +47,39 @@ const props = defineProps<{
   initialTab?: GovernanceHubTab;
   availableBranches?: FlowBranchInfo[];
   activeBranchId?: string;
+  localDevWritable?: boolean;
+  suspended?: boolean;
+  codebaseRegistry?: CodebaseRegistryFile | null;
+  hostApiRegistry?: HostApiRegistryFile | null;
+  hostApiHasDraft?: boolean;
+  hostApiHasUnsavedScan?: boolean;
+  hostApiCanUndo?: boolean;
+  hostApiSaving?: boolean;
+  hostApiScanning?: boolean;
+  hostApiCapabilities?: { scan: boolean; save: boolean };
+  hostApiReappearedIds?: string[];
+  hostApiMassVanishWarning?: string | null;
+  hostApiCleanupDiff?: HostApiCleanupDiffReport | null;
+  hostApiDiffing?: boolean;
+  vbotWorkFallbackUrl?: string;
 }>();
 
 const emit = defineEmits<{
   'update:open': [value: boolean];
   'update:tab': [tab: GovernanceHubTab];
+  'update:hostApiRegistry': [registry: HostApiRegistryFile];
+  undoHostApiDraft: [];
+  discardHostApiDraft: [];
+  saveHostApiLocal: [];
+  scanHostApis: [params: { mode: 'git_ref' | 'working_tree'; iosRef?: string; androidRef?: string }];
+  diffWorkingTree: [];
+  clearCleanupDiff: [];
+  createTaskDraft: [draft: VbotWorkTaskDraft];
   openSourcePeek: [context: SourcePeekLaunchContext];
   applyDraftPatches: [patches: DraftPatch[]];
   openParity: [];
+  openMediaSettings: [];
+  openCodebaseNavigator: [];
 }>();
 
 const explorer = inject(FLOW_EXPLORER_KEY);
@@ -56,6 +88,15 @@ if (!explorer) {
 }
 
 const activeTab = ref<GovernanceHubTab>(props.initialTab ?? 'dashboard');
+const { pushToast } = useToast();
+
+const copyShareLink = async () => {
+  const ok = await copyTextToClipboard(window.location.href);
+  pushToast(
+    ok ? 'Đã sao chép liên kết chia sẻ' : 'Không thể sao chép liên kết',
+    ok ? 'success' : 'error',
+  );
+};
 
 const close = () => emit('update:open', false);
 
@@ -71,6 +112,7 @@ const jumpToNode = (nodeId: string) => {
 };
 
 const onKeyDown = (event: KeyboardEvent) => {
+  if (props.suspended) return;
   if (props.open && event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
@@ -128,7 +170,18 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
+      <div class="flex max-w-full flex-wrap items-center gap-2">
+        <button
+          type="button"
+          title="Sao chép liên kết chia sẻ"
+          class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          @click="copyShareLink"
+        >
+          <Link2 class="h-3.5 w-3.5" />
+          <span class="hidden sm:inline">Copy link</span>
+        </button>
+
+        <div class="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
         <button
           type="button"
           class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 transition"
@@ -233,15 +286,21 @@ onBeforeUnmount(() => {
           <ClipboardCheck class="h-3.5 w-3.5" />
           QA
         </button>
+        </div>
       </div>
     </header>
 
     <DevDashboardPanel
       v-if="activeTab === 'dashboard'"
+      :codebase-registry="props.codebaseRegistry ?? null"
+      :host-api-registry="props.hostApiRegistry ?? null"
+      :host-api-cleanup-diff="props.hostApiCleanupDiff ?? null"
       @switch-tab="setTab($event)"
       @jump-to-node="jumpToNode"
       @open-parity="close(); emit('openParity')"
       @open-source-peek="emit('openSourcePeek', $event)"
+      @open-media-settings="emit('openMediaSettings')"
+      @open-codebase-navigator="emit('openCodebaseNavigator')"
     />
     <BulkNodeTablePanel
       v-else-if="activeTab === 'nodes'"
@@ -251,13 +310,37 @@ onBeforeUnmount(() => {
     />
     <DevWorkboardPanel
       v-else-if="activeTab === 'workboard'"
+      :local-dev-writable="props.localDevWritable"
       @jump-to-node="jumpToNode"
       @apply-draft-patches="emit('applyDraftPatches', $event)"
     />
     <ApiAtlasPanel
       v-else-if="activeTab === 'atlas'"
+      :available-branches="props.availableBranches ?? []"
+      :host-api-registry="props.hostApiRegistry ?? null"
+      :active-branch-id="props.activeBranchId ?? ''"
+      :host-api-has-draft="props.hostApiHasDraft ?? false"
+      :host-api-has-unsaved-scan="props.hostApiHasUnsavedScan ?? false"
+      :host-api-can-undo="props.hostApiCanUndo ?? false"
+      :host-api-saving="props.hostApiSaving ?? false"
+      :host-api-scanning="props.hostApiScanning ?? false"
+      :local-dev-writable="props.localDevWritable ?? false"
+      :host-api-capabilities="props.hostApiCapabilities ?? { scan: false, save: false }"
+      :host-api-reappeared-ids="props.hostApiReappearedIds ?? []"
+      :host-api-mass-vanish-warning="props.hostApiMassVanishWarning ?? null"
+      :host-api-cleanup-diff="props.hostApiCleanupDiff ?? null"
+      :host-api-diffing="props.hostApiDiffing ?? false"
+      :vbot-work-fallback-url="props.vbotWorkFallbackUrl"
       @jump-to-node="jumpToNode"
       @open-source-peek="emit('openSourcePeek', $event)"
+      @update:host-api-registry="emit('update:hostApiRegistry', $event)"
+      @undo-host-api-draft="emit('undoHostApiDraft')"
+      @discard-host-api-draft="emit('discardHostApiDraft')"
+      @save-host-api-local="emit('saveHostApiLocal')"
+      @scan-host-apis="emit('scanHostApis', $event)"
+      @diff-working-tree="emit('diffWorkingTree')"
+      @clear-cleanup-diff="emit('clearCleanupDiff')"
+      @create-task-draft="emit('createTaskDraft', $event)"
     />
     <LogTracerPanel
       v-else-if="activeTab === 'tracer'"

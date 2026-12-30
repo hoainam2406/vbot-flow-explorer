@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, watch, type Component } from 'vue';
+import { computed, inject, nextTick, ref, shallowRef, watch, type Component } from 'vue';
 import {
   ArrowLeftRight,
   ArrowUpDown,
+  BookOpen,
   Bug,
   Clock,
+  Code2,
   Command,
   CornerDownRight,
   FileCode2,
@@ -13,6 +15,7 @@ import {
   GitBranch,
   HelpCircle,
   Layers,
+  LayoutGrid,
   Maximize,
   Maximize2,
   Moon,
@@ -38,12 +41,31 @@ import { useToast } from '../composables/useToast';
 import type { AppTourTrack } from '../core/appTourEngine';
 import { saveLayoutDirection } from '../core/explorerPreferences';
 import { getNodeDisplayLabel } from '../core/graphEngine';
+import type {
+  OmniSearchCodebaseHit,
+  OmniSearchMiniAppHit,
+  OmniSearchResults,
+  OmniSearchScope,
+  OmniSearchSdkHit,
+  OmniSearchUiHit,
+} from '../core/omniSearchEngine';
+import type { CodebaseRegistryFile } from '../data/codebaseSchema';
+import type { MiniAppRegistryRecord } from '../data/miniAppRegistrySchema';
+import type { MiniAppUiComponentEntry } from '../data/miniAppUiSchema';
+import type { SdkRegistryFile } from '../data/sdkSchema';
 import type { GovernanceHubTab } from './GovernanceHubModal.vue';
 import type { SdkManagerTab } from './SdkManagerModal.vue';
 import type { FlowNodeData } from '../data/schema';
 
+type OmniSearchModule = typeof import('../core/omniSearchEngine');
+
 const props = defineProps<{
   open: boolean;
+  miniApps?: readonly MiniAppRegistryRecord[];
+  uiComponents?: readonly MiniAppUiComponentEntry[];
+  sdkRegistry?: SdkRegistryFile | null;
+  codebaseRegistry?: CodebaseRegistryFile | null;
+  isMiniAppOnlyMode?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -54,7 +76,11 @@ const emit = defineEmits<{
   openSettings: [];
   openImpact: [];
   openMiniappBridge: [];
+  openMiniAppItem: [payload: { appId: string }];
+  openUiComponent: [payload: { componentId: string }];
   openSdkManager: [tab?: SdkManagerTab];
+  openSdkItem: [payload: { sdkId: string }];
+  openCodebaseItem: [payload: { tab: 'files' | 'playbooks'; fileId?: string; playbookId?: string }];
   openGovernance: [tab?: GovernanceHubTab];
   importPatch: [];
   exportPng: [];
@@ -76,6 +102,16 @@ const query = ref('');
 const highlightedIndex = ref(0);
 const inputRef = ref<HTMLInputElement | null>(null);
 const itemRefs = ref<Record<number, HTMLElement | null>>({});
+const omniEngine = shallowRef<OmniSearchModule | null>(null);
+
+const loadOmniEngine = async () => {
+  if (!__ENABLE_TECH_MODE__ || omniEngine.value) return;
+  try {
+    omniEngine.value = await import('../core/omniSearchEngine');
+  } catch {
+    omniEngine.value = null;
+  }
+};
 
 interface PaletteCommand {
   id: string;
@@ -91,25 +127,58 @@ interface PaletteCommand {
 type FlatPaletteItem =
   | { kind: 'recent'; node: FlowNodeData }
   | { kind: 'command'; command: PaletteCommand }
-  | { kind: 'node'; hit: SearchHit };
+  | { kind: 'node'; hit: SearchHit }
+  | { kind: 'miniapp'; hit: OmniSearchMiniAppHit }
+  | { kind: 'uikit'; hit: OmniSearchUiHit }
+  | { kind: 'sdk'; hit: OmniSearchSdkHit }
+  | { kind: 'codebase'; hit: OmniSearchCodebaseHit };
+
+const quickFilterChips: ReadonlyArray<{ label: string; scope: OmniSearchScope; title: string }> =
+  __ENABLE_TECH_MODE__
+    ? [
+        { label: '@ma', scope: 'miniapp', title: 'Mini App' },
+        { label: '@ui', scope: 'uikit', title: 'UI Kit' },
+        { label: '@sdk', scope: 'sdk', title: 'SDK' },
+        { label: '@code', scope: 'codebase', title: 'Source Map' },
+        { label: '>', scope: 'command', title: 'Lệnh nhanh' },
+      ]
+    : [];
+
+const applyQuickFilter = async (prefix: string) => {
+  query.value = `${prefix} `;
+  highlightedIndex.value = 0;
+  await nextTick();
+  inputRef.value?.focus();
+};
 
 const close = () => {
   emit('update:open', false);
 };
 
 const searchPlaceholder = computed(() => {
+  if (__ENABLE_TECH_MODE__ && props.isMiniAppOnlyMode) {
+    return 'Tìm Mini App (@ma), UI Kit (@ui) hoặc gõ > để lọc lệnh...';
+  }
   if (__ENABLE_TECH_MODE__ && explorer.audienceMode.value === 'tech') {
-    return 'Tìm node, hàm, file (.swift / .kt) hoặc gõ > để lọc lệnh nhanh...';
+    return 'Tìm node, @ma, @ui, @sdk, @code hoặc gõ > để lọc lệnh...';
   }
   return 'Tìm tên chức năng, bước xử lý hoặc gõ > để lọc lệnh nhanh...';
 });
 
-const parsedQuery = computed(() => {
+const parsedQuery = computed<{ scope: OmniSearchScope; commandOnly: boolean; text: string }>(() => {
+  if (__ENABLE_TECH_MODE__ && omniEngine.value) {
+    const parsed = omniEngine.value.parseOmniQuery(query.value);
+    return {
+      scope: parsed.scope,
+      commandOnly: parsed.scope === 'command',
+      text: parsed.text,
+    };
+  }
   const raw = query.value.trim();
   if (raw.startsWith('>')) {
-    return { commandOnly: true, text: raw.slice(1).trim() };
+    return { scope: 'command', commandOnly: true, text: raw.slice(1).trim() };
   }
-  return { commandOnly: false, text: raw };
+  return { scope: 'all', commandOnly: false, text: raw };
 });
 
 const allCommands = computed<PaletteCommand[]>(() => {
@@ -205,6 +274,23 @@ const allCommands = computed<PaletteCommand[]>(() => {
   ];
 
   if (__ENABLE_TECH_MODE__) {
+    list.push({
+      id: 'cmd-miniapp-bridge',
+      title: 'Mở Cầu nối Mini App (@vbotma/sdk)',
+      subtitle: `Chạy thử 8 luồng 4 làn, tra cứu hàm, ${props.miniApps?.length ?? 43} Mini App & Quyền RBAC`,
+      keywords: 'mini app bridge sdk simulator rbac catalog',
+      badge: 'Tech',
+      icon: ArrowLeftRight,
+      run: () => {
+        if (!props.isMiniAppOnlyMode) {
+          explorer.setAudienceMode('tech');
+        }
+        emit('openMiniappBridge');
+      },
+    });
+  }
+
+  if (__ENABLE_TECH_MODE__ && !props.isMiniAppOnlyMode) {
     list.push(
       {
         id: 'cmd-audience',
@@ -258,18 +344,6 @@ const allCommands = computed<PaletteCommand[]>(() => {
         },
       },
       {
-        id: 'cmd-miniapp-bridge',
-        title: 'Mở Cầu nối Mini App (@vbotma/sdk)',
-        subtitle: 'Chạy thử 8 luồng 4 làn, tra cứu hàm, 42 Mini App & Quyền RBAC',
-        keywords: 'mini app bridge sdk simulator rbac catalog',
-        badge: 'Tech',
-        icon: ArrowLeftRight,
-        run: () => {
-          explorer.setAudienceMode('tech');
-          emit('openMiniappBridge');
-        },
-      },
-      {
         id: 'cmd-sdk-manager',
         title: 'Mở Quản lý SDK (Call & Mini App)',
         subtitle: 'Theo dõi phiên bản, release, breaking changes SDK Call theo OS & Mini App',
@@ -277,6 +351,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Tech',
         icon: Package,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openSdkManager', 'catalog');
         },
@@ -289,6 +364,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Tech',
         icon: Package,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openSdkManager', 'matrix');
         },
@@ -301,6 +377,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Tech',
         icon: Scale,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openParity');
         },
@@ -313,6 +390,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Tech',
         icon: Network,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openImpact');
         },
@@ -325,6 +403,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Tech',
         icon: Settings,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openSettings');
         },
@@ -337,6 +416,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Dev',
         icon: Layers,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'dashboard');
         },
@@ -349,6 +429,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Dev',
         icon: ShieldCheck,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'nodes');
         },
@@ -361,6 +442,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Dev',
         icon: ShieldCheck,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'workboard');
         },
@@ -373,6 +455,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Dev',
         icon: Webhook,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'atlas');
         },
@@ -385,6 +468,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Dev',
         icon: Bug,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'tracer');
         },
@@ -397,6 +481,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Dev',
         icon: ShieldCheck,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'diff');
         },
@@ -409,6 +494,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'Tech',
         icon: ShieldCheck,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'health');
         },
@@ -421,6 +507,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
         badge: 'QA',
         icon: ShieldCheck,
         run: () => {
+          if (props.isMiniAppOnlyMode) return;
           explorer.setAudienceMode('tech');
           emit('openGovernance', 'qa');
         },
@@ -474,18 +561,20 @@ const allCommands = computed<PaletteCommand[]>(() => {
     );
   }
 
-  for (const sc of explorer.visibleFlow.value.activeScenarios) {
-    list.push({
-      id: `cmd-sc-${sc.id}`,
-      title: `Chạy kịch bản: ${sc.name}`,
-      subtitle: sc.description || 'Kích hoạt trình chạy từng bước trên sơ đồ',
-      keywords: `kich ban scenario chay thu ${sc.name}`,
-      badge: 'Kịch bản',
-      icon: Play,
-      run: () => {
-        explorer.selectScenario(sc.id);
-      },
-    });
+  if (!props.isMiniAppOnlyMode) {
+    for (const sc of explorer.visibleFlow.value.activeScenarios) {
+      list.push({
+        id: `cmd-sc-${sc.id}`,
+        title: `Chạy kịch bản: ${sc.name}`,
+        subtitle: sc.description || 'Kích hoạt trình chạy từng bước trên sơ đồ',
+        keywords: `kich ban scenario chay thu ${sc.name}`,
+        badge: 'Kịch bản',
+        icon: Play,
+        run: () => {
+          explorer.selectScenario(sc.id);
+        },
+      });
+    }
   }
 
   list.push(
@@ -527,7 +616,8 @@ const allCommands = computed<PaletteCommand[]>(() => {
 });
 
 const matchingCommands = computed(() => {
-  const { commandOnly, text } = parsedQuery.value;
+  const { scope, commandOnly, text } = parsedQuery.value;
+  if (scope !== 'all' && scope !== 'command') return [];
   if (!text) {
     return commandOnly ? allCommands.value : allCommands.value.slice(0, 7);
   }
@@ -542,7 +632,9 @@ const matchingCommands = computed(() => {
 });
 
 const recentItems = computed(() => {
-  if (parsedQuery.value.commandOnly || parsedQuery.value.text) return [];
+  if (parsedQuery.value.scope !== 'all' || parsedQuery.value.text || props.isMiniAppOnlyMode) {
+    return [];
+  }
   const merged: FlowNodeData[] = [];
   const seen = new Set<string>();
   if (__ENABLE_TECH_MODE__ && explorer.audienceMode.value === 'tech') {
@@ -564,7 +656,32 @@ const recentItems = computed(() => {
   return merged;
 });
 
-const hits = computed(() => {
+const omniResults = computed<OmniSearchResults | null>(() => {
+  if (!__ENABLE_TECH_MODE__ || !omniEngine.value) return null;
+  return omniEngine.value.searchOmniWorkspace({
+    query: query.value,
+    allowTechMode: __ENABLE_TECH_MODE__,
+    isMiniAppOnlyMode: props.isMiniAppOnlyMode === true,
+    perGroupLimit: 6,
+    searchFlowNodes: (text) =>
+      searchFlowNodes(
+        explorer.dataset,
+        text,
+        explorer.audienceMode.value,
+        explorer.platformMode.value,
+      ),
+    miniApps: props.miniApps,
+    uiComponents: props.uiComponents,
+    sdkRegistry: props.isMiniAppOnlyMode ? null : props.sdkRegistry,
+    codebaseRegistry: props.isMiniAppOnlyMode ? null : props.codebaseRegistry,
+  });
+});
+
+const hits = computed<SearchHit[]>(() => {
+  if (props.isMiniAppOnlyMode) return [];
+  if (__ENABLE_TECH_MODE__ && omniResults.value) {
+    return omniResults.value.flows;
+  }
   if (parsedQuery.value.commandOnly || !parsedQuery.value.text) return [];
   return searchFlowNodes(
     explorer.dataset,
@@ -572,6 +689,26 @@ const hits = computed(() => {
     explorer.audienceMode.value,
     explorer.platformMode.value,
   );
+});
+
+const miniAppHits = computed<OmniSearchMiniAppHit[]>(() => {
+  if (!__ENABLE_TECH_MODE__ || !omniResults.value) return [];
+  return omniResults.value.miniapps;
+});
+
+const uiKitHits = computed<OmniSearchUiHit[]>(() => {
+  if (!__ENABLE_TECH_MODE__ || !omniResults.value) return [];
+  return omniResults.value.uikit;
+});
+
+const sdkHits = computed<OmniSearchSdkHit[]>(() => {
+  if (!__ENABLE_TECH_MODE__ || props.isMiniAppOnlyMode || !omniResults.value) return [];
+  return omniResults.value.sdks;
+});
+
+const codebaseHits = computed<OmniSearchCodebaseHit[]>(() => {
+  if (!__ENABLE_TECH_MODE__ || props.isMiniAppOnlyMode || !omniResults.value) return [];
+  return omniResults.value.codebase;
 });
 
 const flatEntries = computed<FlatPaletteItem[]>(() => {
@@ -585,11 +722,31 @@ const flatEntries = computed<FlatPaletteItem[]>(() => {
   for (const hit of hits.value) {
     items.push({ kind: 'node', hit });
   }
+  if (__ENABLE_TECH_MODE__) {
+    for (const hit of miniAppHits.value) {
+      items.push({ kind: 'miniapp', hit });
+    }
+    for (const hit of uiKitHits.value) {
+      items.push({ kind: 'uikit', hit });
+    }
+    if (!props.isMiniAppOnlyMode) {
+      for (const hit of sdkHits.value) {
+        items.push({ kind: 'sdk', hit });
+      }
+      for (const hit of codebaseHits.value) {
+        items.push({ kind: 'codebase', hit });
+      }
+    }
+  }
   return items;
 });
 
 const recentEndIndex = computed(() => recentItems.value.length);
 const commandEndIndex = computed(() => recentEndIndex.value + matchingCommands.value.length);
+const nodeEndIndex = computed(() => commandEndIndex.value + hits.value.length);
+const miniAppEndIndex = computed(() => nodeEndIndex.value + miniAppHits.value.length);
+const uiKitEndIndex = computed(() => miniAppEndIndex.value + uiKitHits.value.length);
+const sdkEndIndex = computed(() => uiKitEndIndex.value + sdkHits.value.length);
 
 watch(
   () => props.open,
@@ -598,10 +755,14 @@ watch(
       query.value = '';
       highlightedIndex.value = 0;
       itemRefs.value = {};
+      if (__ENABLE_TECH_MODE__) {
+        void loadOmniEngine();
+      }
       await nextTick();
       inputRef.value?.focus();
     }
   },
+  { immediate: true },
 );
 
 watch(flatEntries, (list) => {
@@ -622,11 +783,39 @@ const setItemRef = (el: unknown, idx: number) => {
 const executeEntry = (entry: FlatPaletteItem) => {
   close();
   if (entry.kind === 'recent') {
-    explorer.jumpToNode(entry.node.id);
+    if (!props.isMiniAppOnlyMode) {
+      explorer.jumpToNode(entry.node.id);
+    }
     return;
   }
   if (entry.kind === 'node') {
-    explorer.jumpToNode(entry.hit.node.id);
+    if (!props.isMiniAppOnlyMode) {
+      explorer.jumpToNode(entry.hit.node.id);
+    }
+    return;
+  }
+  if (entry.kind === 'miniapp') {
+    emit('openMiniAppItem', { appId: entry.hit.appId });
+    return;
+  }
+  if (entry.kind === 'uikit') {
+    emit('openUiComponent', { componentId: entry.hit.componentId });
+    return;
+  }
+  if (entry.kind === 'sdk') {
+    if (!props.isMiniAppOnlyMode) {
+      emit('openSdkItem', { sdkId: entry.hit.sdkId });
+    }
+    return;
+  }
+  if (entry.kind === 'codebase') {
+    if (!props.isMiniAppOnlyMode) {
+      emit('openCodebaseItem', {
+        tab: entry.hit.tab,
+        ...(entry.hit.fileId ? { fileId: entry.hit.fileId } : {}),
+        ...(entry.hit.playbookId ? { playbookId: entry.hit.playbookId } : {}),
+      });
+    }
     return;
   }
   entry.command.run();
@@ -691,6 +880,27 @@ const onKeyDown = (event: KeyboardEvent) => {
               @click="close"
             >
               <X class="h-4 w-4" />
+            </button>
+          </div>
+
+          <div
+            v-if="enableTechMode && !isMiniAppOnlyMode"
+            class="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-4 py-2 dark:border-slate-800/80 dark:bg-slate-900/60"
+          >
+            <button
+              v-for="chip in quickFilterChips"
+              :key="chip.label"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition"
+              :class="
+                parsedQuery.scope === chip.scope
+                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-cyan-500/50 dark:bg-cyan-500/15 dark:text-cyan-200'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+              "
+              @click="applyQuickFilter(chip.label)"
+            >
+              <code class="font-mono font-semibold">{{ chip.label }}</code>
+              <span class="text-[10px] opacity-75">{{ chip.title }}</span>
             </button>
           </div>
 
@@ -829,6 +1039,179 @@ const onKeyDown = (event: KeyboardEvent) => {
                         <span class="max-w-36 truncate">{{ hit.groupTitle }}</span>
                         <CornerDownRight class="h-3.5 w-3.5" />
                       </div>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- Mini Apps -->
+              <section v-if="enableTechMode && miniAppHits.length > 0">
+                <div class="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                  Mini App ({{ miniAppHits.length }})
+                </div>
+                <ul class="space-y-0.5">
+                  <li v-for="(hit, mIdx) in miniAppHits" :key="`ma-${hit.appId}`">
+                    <button
+                      :ref="(el) => setItemRef(el, nodeEndIndex + mIdx)"
+                      type="button"
+                      class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition"
+                      :class="
+                        nodeEndIndex + mIdx === highlightedIndex
+                          ? 'bg-indigo-50 text-indigo-950 dark:bg-cyan-500/15 dark:text-cyan-100'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                      "
+                      @mouseenter="highlightedIndex = nodeEndIndex + mIdx"
+                      @click="executeEntry({ kind: 'miniapp', hit })"
+                    >
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-indigo-200/70 bg-indigo-50 text-indigo-600 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
+                          <LayoutGrid class="h-3.5 w-3.5" />
+                        </span>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {{ hit.title }}
+                            </span>
+                            <span class="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {{ hit.category }}
+                            </span>
+                          </div>
+                          <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {{ hit.subtitle }}
+                          </p>
+                        </div>
+                      </div>
+                      <CornerDownRight class="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </button>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- UI Kit Components -->
+              <section v-if="enableTechMode && uiKitHits.length > 0">
+                <div class="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                  UI Kit ({{ uiKitHits.length }})
+                </div>
+                <ul class="space-y-0.5">
+                  <li v-for="(hit, uIdx) in uiKitHits" :key="`ui-${hit.componentId}`">
+                    <button
+                      :ref="(el) => setItemRef(el, miniAppEndIndex + uIdx)"
+                      type="button"
+                      class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition"
+                      :class="
+                        miniAppEndIndex + uIdx === highlightedIndex
+                          ? 'bg-indigo-50 text-indigo-950 dark:bg-cyan-500/15 dark:text-cyan-100'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                      "
+                      @mouseenter="highlightedIndex = miniAppEndIndex + uIdx"
+                      @click="executeEntry({ kind: 'uikit', hit })"
+                    >
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-200/70 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                          <Layers class="h-3.5 w-3.5" />
+                        </span>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {{ hit.title }}
+                            </span>
+                            <span class="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {{ hit.origin }}
+                            </span>
+                          </div>
+                          <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {{ hit.subtitle }}
+                          </p>
+                        </div>
+                      </div>
+                      <CornerDownRight class="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </button>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- SDK Packages & Releases -->
+              <section v-if="enableTechMode && !isMiniAppOnlyMode && sdkHits.length > 0">
+                <div class="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                  SDK ({{ sdkHits.length }})
+                </div>
+                <ul class="space-y-0.5">
+                  <li v-for="(hit, sIdx) in sdkHits" :key="`sdk-${hit.sdkId}-${hit.matchType}-${hit.version}`">
+                    <button
+                      :ref="(el) => setItemRef(el, uiKitEndIndex + sIdx)"
+                      type="button"
+                      class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition"
+                      :class="
+                        uiKitEndIndex + sIdx === highlightedIndex
+                          ? 'bg-indigo-50 text-indigo-950 dark:bg-cyan-500/15 dark:text-cyan-100'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                      "
+                      @mouseenter="highlightedIndex = uiKitEndIndex + sIdx"
+                      @click="executeEntry({ kind: 'sdk', hit })"
+                    >
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-200/70 bg-amber-50 text-amber-600 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                          <Package class="h-3.5 w-3.5" />
+                        </span>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {{ hit.title }}
+                            </span>
+                            <span class="rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {{ hit.platform }} · {{ hit.matchType === 'release' ? 'release' : `v${hit.version}` }}
+                            </span>
+                          </div>
+                          <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {{ hit.subtitle }}
+                          </p>
+                        </div>
+                      </div>
+                      <CornerDownRight class="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </button>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- Codebase Files, Symbols & Playbooks -->
+              <section v-if="enableTechMode && !isMiniAppOnlyMode && codebaseHits.length > 0">
+                <div class="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                  Source Map ({{ codebaseHits.length }})
+                </div>
+                <ul class="space-y-0.5">
+                  <li v-for="(hit, cbIdx) in codebaseHits" :key="`cb-${hit.matchType}-${hit.fileId ?? hit.playbookId}-${hit.symbolName ?? ''}`">
+                    <button
+                      :ref="(el) => setItemRef(el, sdkEndIndex + cbIdx)"
+                      type="button"
+                      class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition"
+                      :class="
+                        sdkEndIndex + cbIdx === highlightedIndex
+                          ? 'bg-indigo-50 text-indigo-950 dark:bg-cyan-500/15 dark:text-cyan-100'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                      "
+                      @mouseenter="highlightedIndex = sdkEndIndex + cbIdx"
+                      @click="executeEntry({ kind: 'codebase', hit })"
+                    >
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky-200/70 bg-sky-50 text-sky-600 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300">
+                          <BookOpen v-if="hit.matchType === 'playbook'" class="h-3.5 w-3.5" />
+                          <Code2 v-else class="h-3.5 w-3.5" />
+                        </span>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {{ hit.title }}
+                            </span>
+                            <span class="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {{ hit.matchType }}
+                            </span>
+                          </div>
+                          <p class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {{ hit.subtitle }}
+                          </p>
+                        </div>
+                      </div>
+                      <CornerDownRight class="h-3.5 w-3.5 shrink-0 text-slate-400" />
                     </button>
                   </li>
                 </ul>

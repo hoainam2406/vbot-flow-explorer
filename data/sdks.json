@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-25",
   "sdks": [
     {
       "id": "call-ios-host",
@@ -3853,10 +3853,25 @@
       ],
       "releases": [
         {
+          "version": "0.1.0-31a4302",
+          "releaseDate": "2026-12-15",
+          "channel": "stable",
+          "status": "recommended",
+          "minOsVersion": "iOS 15.0+",
+          "summary": "Commit mới nhất trên nhánh Nam-dev (31a4302): bổ sung engine upload/download file native, blob streaming, security policy, recoverHostAuth 3 tầng và categorized debug logger có che giấu dữ liệu nhạy cảm.",
+          "highlights": [
+            "Engine chọn/upload/download file native kèm blob streaming (31a4302)",
+            "Categorized icon debug logger kèm sensitive payload redaction (b6cb898)",
+            "Security policy, 3-tier recoverHostAuth, đồng bộ theme/locale và tách module UI (48d3944)"
+          ],
+          "fixes": [],
+          "breakingChanges": []
+        },
+        {
           "version": "0.1.0-a865c87",
           "releaseDate": "2026-11-13",
           "channel": "stable",
-          "status": "recommended",
+          "status": "supported",
           "minOsVersion": "iOS 15.0+",
           "summary": "Commit mới nhất trên nhánh fix/miniapp-version-update (a865c87): hỗ trợ whisper trong monitor_call và ép kiểm tra/cập nhật bundle atomic theo version/SHA.",
           "highlights": [
@@ -4236,10 +4251,25 @@
       ],
       "releases": [
         {
+          "version": "1.5.0",
+          "releaseDate": "2026-12-15",
+          "channel": "stable",
+          "status": "recommended",
+          "minOsVersion": "Android 7.0+ (API 24)",
+          "summary": "Phiên bản v1.5.0 (commit 5990ff0 trên nhánh nam-dev): native file upload/download, WebView fallbacks, blob download hook, chuẩn hóa MIME âm thanh Android, 3-tier recoverHostAuth và built-in get_supported_actions.",
+          "highlights": [
+            "Chuẩn hóa alias MIME âm thanh (m4a/wav/ogg) cho WebView file chooser OEM (5990ff0)",
+            "Native file upload/download (choose_file, upload_file, download_file, open/share/cancel) & blob hook (f7d6c97)",
+            "Security hardening, 3-tier recoverHostAuth (Recovered / TransientError / SessionInvalidated) và built-in get_supported_actions (ede0a0f)"
+          ],
+          "fixes": [],
+          "breakingChanges": []
+        },
+        {
           "version": "0.1.0-6eeebb5",
           "releaseDate": "2026-11-12",
           "channel": "stable",
-          "status": "recommended",
+          "status": "supported",
           "minOsVersion": "Android 7.0+ (API 24)",
           "summary": "Commit mới nhất trên nhánh nam-feat-call-event (6eeebb5), đã build ra vbotma-sdk-release.aar tích hợp trong VBot-Android (2026-11-25).",
           "highlights": [

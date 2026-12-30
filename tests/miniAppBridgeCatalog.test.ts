@@ -65,10 +65,10 @@ describe('miniAppBridgeCatalog', () => {
     }
   });
 
-  it('catalogs all 42 unique Mini Apps (37 active + 5 unused/special) with valid simulator references and clickable action chips', () => {
-    expect(MINI_APP_CATALOG).toHaveLength(42);
+  it('catalogs all 43 unique Mini Apps (38 active + 5 unused/special) with valid simulator references and clickable action chips', () => {
+    expect(MINI_APP_CATALOG).toHaveLength(43);
     const ids = new Set(MINI_APP_CATALOG.map((app) => app.id));
-    expect(ids.size).toBe(42);
+    expect(ids.size).toBe(43);
 
     const autodialApp = MINI_APP_CATALOG.find((app) => app.id === 'vb-ma-autodial');
     expect(autodialApp).toBeDefined();
@@ -98,6 +98,21 @@ describe('miniAppBridgeCatalog', () => {
     expect(workScheduleApp?.category).toBe('Cài đặt nhóm');
     expect(workScheduleApp?.bridgeTier).toBe('core_sdk');
     expect(workScheduleApp?.relatedNodeId).toBe('ma-work-schedule');
+
+    const userStatusApp = MINI_APP_CATALOG.find((app) => app.id === 'vb-ma-user-status');
+    expect(userStatusApp).toBeDefined();
+    expect(userStatusApp?.bridgeTier).toBe('custom_bridge');
+    expect(userStatusApp?.simulatorFlowId).toBe('flow-user-status');
+    expect(userStatusApp?.relatedNodeId).toBe('ma-user-status');
+    expect(userStatusApp?.customActions).toEqual(
+      expect.arrayContaining([
+        'user_state_get_socket_status',
+        'user_state_sync_display',
+        'user_state_socket_send',
+        'user_state_socket_event',
+        'socket_connection_changed',
+      ]),
+    );
 
     expect(resolveActionFlowTarget('make_call', 'vb-ma-autodial')).toEqual({
       flowId: 'flow-autodial',
@@ -164,11 +179,11 @@ describe('miniAppBridgeCatalog', () => {
     expect(md).toContain('Khởi tạo & Session');
     expect(md).toContain('Hoàn tất & Lỗi');
     expect(md).toContain('## 3. Bảng tra cứu Core Protocol');
-    expect(md).toContain('## 4. Danh mục đầy đủ 42 Mini App');
+    expect(md).toContain('## 4. Danh mục đầy đủ 43 Mini App');
     expect(md).toContain('## 5. Điểm lệch Parity');
   });
 
-  it('structures 6 top-level branches, 6 Prod Hub categories (35 apps), 4 in-call apps, and 42/42 1-1 catalog node links', () => {
+  it('structures 6 top-level branches, 6 Prod Hub categories (35 apps), 4 in-call apps, and 43/43 1-1 catalog node links', () => {
     expect(dataset.branches.map((b) => b.id)).toEqual([
       'mod-calling',
       'mod-auth',
@@ -204,6 +219,6 @@ describe('miniAppBridgeCatalog', () => {
       expect(targetNode).toBeDefined();
       expect(targetNode?.kind).toBe('miniapp');
     }
-    expect(relatedIds.size).toBe(42);
+    expect(relatedIds.size).toBe(43);
   });
 });

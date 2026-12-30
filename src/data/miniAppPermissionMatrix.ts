@@ -972,6 +972,14 @@ export const MINI_APP_PERMISSION_PROFILES: Record<string, MiniAppPermissionProfi
     manifestCapabilities: [],
     inAppNotes: 'Nằm trong hiddenApps (không hiện ở Trang Tính năng); truy cập từ màn Cài đặt bảo mật khi được mở.',
   },
+  'vb-ma-user-status': {
+    appId: 'vb-ma-user-status',
+    iosVisibilityRule: 'hidden_hub',
+    androidVisibilityRule: 'hidden_hub',
+    manifestSource: 'admin_or_open',
+    manifestCapabilities: [],
+    inAppNotes: 'Nằm trong hiddenApps (không hiện ở Trang Tính năng); mở từ Home Capsule / Header Tài khoản khi có project_code (Pure-SIP fallback Native). Quản trị cấu hình trạng thái tùy chỉnh bên trong Mini App yêu cầu quyền Admin/Manager.',
+  },
 };
 
 function evaluateSinglePlatformVisibility(

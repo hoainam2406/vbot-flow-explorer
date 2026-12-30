@@ -1,8 +1,22 @@
 // tests/flowDataPlugin.test.ts
+import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import type { ViteDevServer } from 'vite';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  readJsonBodyWithLimit,
+  validateDevRequest,
+  writeFileAtomic,
+} from '../plugins/dev/httpUtils';
+import {
+  inspectLocalGitRepo,
+  readLocalSourceFile,
+  registerDevWorkspaceMiddleware,
+} from '../plugins/devWorkspaceMiddleware';
 import {
   applyDevPatchesToDisk,
   buildSourceFileMap,
@@ -15,7 +29,9 @@ import {
   listAvailableBranches,
   loadMergedDatasetForBranch,
   resolveVbotWorkAuthHeader,
+  saveMiniAppRegistryToDisk,
 } from '../plugins/flowDataPlugin';
+import type { MiniAppRegistryFile } from '../src/data/miniAppRegistrySchema';
 import type {
   AppManifest,
   BranchManifest,
@@ -545,6 +561,684 @@ describe('collectTechOnlyMediaPaths', () => {
       expect(intCode).toContain('virtual:flow-dataset-branch/Nam-dev-SBSI');
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+interface MockReqOptions {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string | Buffer;
+}
+
+function createMockReq(options: MockReqOptions = {}): IncomingMessage & {
+  emitBody: () => void;
+  destroyCalled: boolean;
+} {
+  const emitter = new EventEmitter() as IncomingMessage & {
+    emitBody: () => void;
+    destroyCalled: boolean;
+    method: string;
+    headers: Record<string, string>;
+  };
+  emitter.method = options.method ?? 'POST';
+  emitter.headers = options.headers ?? {};
+  emitter.destroyCalled = false;
+  Object.assign(emitter, {
+    destroy: vi.fn(() => {
+      emitter.destroyCalled = true;
+      return emitter;
+    }),
+  });
+  emitter.emitBody = () => {
+    if (options.body !== undefined) {
+      const buf =
+        typeof options.body === 'string' ? Buffer.from(options.body, 'utf8') : options.body;
+      emitter.emit('data', buf);
+    }
+    emitter.emit('end');
+  };
+  return emitter;
+}
+
+function createMockRes(): ServerResponse & {
+  bodyText: string;
+  jsonBody: () => Record<string, unknown>;
+  headersMap: Record<string, string>;
+} {
+  const emitter = new EventEmitter();
+  const headersMap: Record<string, string> = {};
+  const res = Object.assign(emitter, {
+    statusCode: 200,
+    writableEnded: false,
+    headersSent: false,
+    bodyText: '',
+    headersMap,
+    setHeader(name: string, value: string) {
+      headersMap[name.toLowerCase()] = value;
+      return res;
+    },
+    getHeader(name: string) {
+      return headersMap[name.toLowerCase()];
+    },
+    end(chunk?: string | Buffer) {
+      if (chunk !== undefined) {
+        res.bodyText += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      }
+      res.writableEnded = true;
+      res.headersSent = true;
+      emitter.emit('finish');
+      return res;
+    },
+    jsonBody() {
+      return JSON.parse(res.bodyText || '{}') as Record<string, unknown>;
+    },
+  });
+  return res as unknown as ServerResponse & {
+    bodyText: string;
+    jsonBody: () => Record<string, unknown>;
+    headersMap: Record<string, string>;
+  };
+}
+
+type MiddlewareHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: () => void,
+) => void;
+
+function createMockDevServer(port = 5173): {
+  server: ViteDevServer;
+  routes: Map<string, MiddlewareHandler>;
+} {
+  const routes = new Map<string, MiddlewareHandler>();
+  const server = {
+    httpServer: {
+      address: () => ({ port, address: '127.0.0.1', family: 'IPv4' }),
+    },
+    middlewares: {
+      use(route: string, handler: MiddlewareHandler) {
+        routes.set(route, handler);
+      },
+    },
+    moduleGraph: {
+      getModuleById: () => undefined,
+      invalidateModule: () => undefined,
+      idToModuleMap: new Map(),
+    },
+  } as unknown as ViteDevServer;
+  return { server, routes };
+}
+
+describe('Task 1 dev middleware security, atomic save, and route hardening', () => {
+  it('validates loopback Host, Origin, Sec-Fetch-Site, and JSON Content-Type', () => {
+    // Valid localhost origin + same-origin + JSON POST
+    const okRes = createMockRes();
+    const okReq = createMockReq({
+      method: 'POST',
+      headers: {
+        host: 'localhost:5173',
+        origin: 'http://localhost:5173',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json; charset=utf-8',
+      },
+    });
+    expect(validateDevRequest(okReq, okRes, { requireJsonPost: true, allowedPort: 5173 })).toBe(true);
+
+    // Valid 127.0.0.1 origin + same-site + GET
+    for (const site of ['same-origin', 'same-site', 'none']) {
+      const getRes = createMockRes();
+      const getReq = createMockReq({
+        method: 'GET',
+        headers: {
+          host: '127.0.0.1:5173',
+          origin: 'http://127.0.0.1:5173',
+          'sec-fetch-site': site,
+        },
+      });
+      expect(validateDevRequest(getReq, getRes, { allowedPort: 5173 })).toBe(true);
+    }
+
+    // Valid IPv6 loopback Host
+    const v6Res = createMockRes();
+    const v6Req = createMockReq({
+      method: 'GET',
+      headers: { host: '[::1]:5173' },
+    });
+    expect(validateDevRequest(v6Req, v6Res, { allowedPort: 5173 })).toBe(true);
+
+    // Reject non-loopback Host (DNS rebinding on GET)
+    const rebindRes = createMockRes();
+    const rebindReq = createMockReq({
+      method: 'GET',
+      headers: { host: 'evil.example:5173' },
+    });
+    expect(validateDevRequest(rebindReq, rebindRes, { allowedPort: 5173 })).toBe(false);
+    expect(rebindRes.statusCode).toBe(403);
+
+    // Reject evil Origin
+    const evilOriginRes = createMockRes();
+    const evilOriginReq = createMockReq({
+      method: 'POST',
+      headers: {
+        host: 'localhost:5173',
+        origin: 'https://evil.example',
+        'content-type': 'application/json',
+      },
+    });
+    expect(
+      validateDevRequest(evilOriginReq, evilOriginRes, { requireJsonPost: true, allowedPort: 5173 }),
+    ).toBe(false);
+    expect(evilOriginRes.statusCode).toBe(403);
+
+    // Reject Origin: null on POST
+    const nullOriginRes = createMockRes();
+    const nullOriginReq = createMockReq({
+      method: 'POST',
+      headers: {
+        host: 'localhost:5173',
+        origin: 'null',
+        'content-type': 'application/json',
+      },
+    });
+    expect(
+      validateDevRequest(nullOriginReq, nullOriginRes, { requireJsonPost: true, allowedPort: 5173 }),
+    ).toBe(false);
+    expect(nullOriginRes.statusCode).toBe(403);
+
+    // Reject mismatched dev server port
+    const badPortRes = createMockRes();
+    const badPortReq = createMockReq({
+      method: 'POST',
+      headers: {
+        host: 'localhost:5173',
+        origin: 'http://localhost:9999',
+        'content-type': 'application/json',
+      },
+    });
+    expect(
+      validateDevRequest(badPortReq, badPortRes, { requireJsonPost: true, allowedPort: 5173 }),
+    ).toBe(false);
+    expect(badPortRes.statusCode).toBe(403);
+
+    // Reject Sec-Fetch-Site: cross-site
+    const crossSiteRes = createMockRes();
+    const crossSiteReq = createMockReq({
+      method: 'POST',
+      headers: {
+        host: 'localhost:5173',
+        'sec-fetch-site': 'cross-site',
+        'content-type': 'application/json',
+      },
+    });
+    expect(
+      validateDevRequest(crossSiteReq, crossSiteRes, { requireJsonPost: true, allowedPort: 5173 }),
+    ).toBe(false);
+    expect(crossSiteRes.statusCode).toBe(403);
+
+    // Reject missing or non-JSON Content-Type on POST JSON route (415)
+    const badCtRes = createMockRes();
+    const badCtReq = createMockReq({
+      method: 'POST',
+      headers: {
+        host: 'localhost:5173',
+        origin: 'http://localhost:5173',
+        'content-type': 'text/plain',
+      },
+    });
+    expect(validateDevRequest(badCtReq, badCtRes, { requireJsonPost: true, allowedPort: 5173 })).toBe(
+      false,
+    );
+    expect(badCtRes.statusCode).toBe(415);
+
+    // Reject malformed Host headers and Host port mismatch
+    for (const badHost of ['user@localhost:5173', 'localhost:5173/path', 'localhost:9999']) {
+      const hRes = createMockRes();
+      const hReq = createMockReq({
+        method: 'GET',
+        headers: { host: badHost },
+      });
+      expect(validateDevRequest(hReq, hRes, { allowedPort: 5173 })).toBe(false);
+      expect(hRes.statusCode).toBe(403);
+    }
+
+    // Reject Origin: null on GET as well
+    const getNullRes = createMockRes();
+    const getNullReq = createMockReq({
+      method: 'GET',
+      headers: { host: 'localhost:5173', origin: 'null' },
+    });
+    expect(validateDevRequest(getNullReq, getNullRes, { allowedPort: 5173 })).toBe(false);
+    expect(getNullRes.statusCode).toBe(403);
+
+    // Reject Origin with trailing slash / non-canonical serialization
+    const slashOriginRes = createMockRes();
+    const slashOriginReq = createMockReq({
+      method: 'GET',
+      headers: { host: 'localhost:5173', origin: 'http://localhost:5173/' },
+    });
+    expect(validateDevRequest(slashOriginReq, slashOriginRes, { allowedPort: 5173 })).toBe(false);
+    expect(slashOriginRes.statusCode).toBe(403);
+
+    // When allowedPort is omitted, originPort must match hostPort
+    const mismatchHostOriginRes = createMockRes();
+    const mismatchHostOriginReq = createMockReq({
+      method: 'GET',
+      headers: { host: 'localhost:5173', origin: 'http://localhost:5174' },
+    });
+    expect(validateDevRequest(mismatchHostOriginReq, mismatchHostOriginRes)).toBe(false);
+    expect(mismatchHostOriginRes.statusCode).toBe(403);
+  });
+
+  it('enforces UTF-8 byte limit in readJsonBodyWithLimit and destroys request on overflow', async () => {
+    // Vietnamese string: fewer JS characters than bytes
+    const viText = JSON.stringify({ msg: 'Tiếng Việt đầy đủ dấu' });
+    expect(viText.length).toBeLessThan(Buffer.byteLength(viText, 'utf8'));
+    const limit = viText.length + 1; // fits char length, exceeds UTF-8 byteLength!
+
+    const req = createMockReq({ method: 'POST' });
+    const res = createMockRes();
+    const promise = readJsonBodyWithLimit(req, res, limit);
+
+    req.emit('data', Buffer.from(viText, 'utf8'));
+    // Second chunk after overflow must be ignored
+    req.emit('data', Buffer.from('extra', 'utf8'));
+    req.emit('end');
+
+    const result = await promise;
+    expect(result).toBeUndefined();
+    expect(res.statusCode).toBe(413);
+    expect(req.destroyCalled).toBe(true);
+
+    // Valid UTF-8 payload within limit
+    const okReq = createMockReq({ method: 'POST' });
+    const okRes = createMockRes();
+    const okPromise = readJsonBodyWithLimit(okReq, okRes, Buffer.byteLength(viText, 'utf8'));
+    okReq.emit('data', viText);
+    okReq.emit('end');
+    expect(await okPromise).toEqual({ msg: 'Tiếng Việt đầy đủ dấu' });
+
+    // Early close before end resolves undefined with HTTP 400 and cleans up listeners
+    const closeReq = createMockReq({ method: 'POST' });
+    const closeRes = createMockRes();
+    const closePromise = readJsonBodyWithLimit(closeReq, closeRes, 1024);
+    closeReq.emit('data', Buffer.from('{"partial":', 'utf8'));
+    closeReq.emit('close');
+    expect(await closePromise).toBeUndefined();
+    expect(closeRes.statusCode).toBe(400);
+    expect(closeReq.listenerCount('data')).toBe(0);
+    expect(closeReq.listenerCount('end')).toBe(0);
+    expect(closeReq.listenerCount('close')).toBe(0);
+    expect(closeReq.listenerCount('error')).toBe(0);
+  });
+
+  it('writes atomically with random hex suffix and leaves no .tmp-* files behind', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vbot-atomic-'));
+    try {
+      const target = path.join(tmpDir, 'nested', 'sample.json');
+      writeFileAtomic(target, '{"ok":true}\n');
+      expect(fs.readFileSync(target, 'utf8')).toBe('{"ok":true}\n');
+      const siblings = fs.readdirSync(path.dirname(target));
+      expect(siblings).toEqual(['sample.json']);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('saves miniapps registry atomically and keeps existing file intact on invalid schema', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vbot-miniapp-save-'));
+    try {
+      const validRegistry: MiniAppRegistryFile = {
+        schemaVersion: '1.0',
+        updatedAt: '2026-01-01',
+        targetSdkVersions: {
+          webSdk: '1.0.0',
+          uiKit: '1.0.0',
+          iosSdk: '1.0.0',
+          androidSdk: '1.0.0',
+        },
+        apps: [
+          {
+            id: 'vb-ma-demo',
+            nameVi: 'Demo',
+            nameEn: 'Demo',
+            category: 'utility',
+            placement: 'features_hub',
+            accessLevel: 'everyone',
+            bridgeTier: 'core_sdk',
+            lifecycle: 'active',
+            version: '1.0.0',
+            signatureStatus: 'signed',
+            iosPermissionRule: 'none',
+            androidPermissionRule: 'none',
+            customActions: [],
+            branchNotes: {},
+          },
+        ],
+      };
+      const saved = saveMiniAppRegistryToDisk(tmpRoot, validRegistry);
+      expect(saved.ok).toBe(true);
+      expect(saved.file).toBe('data/miniapps.json');
+
+      const dataDir = path.join(tmpRoot, 'data');
+      const targetPath = path.join(dataDir, 'miniapps.json');
+      const before = fs.readFileSync(targetPath, 'utf8');
+      expect(fs.readdirSync(dataDir)).toEqual(['miniapps.json']);
+
+      let thrownErr: unknown;
+      try {
+        saveMiniAppRegistryToDisk(tmpRoot, { invalid: true });
+      } catch (err) {
+        thrownErr = err;
+      }
+      expect(thrownErr).toBeInstanceOf(DevPatchError);
+      expect((thrownErr as DevPatchError).statusCode).toBe(400);
+      expect(fs.readFileSync(targetPath, 'utf8')).toBe(before);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('registers ZERO /__vbot-dev/* routes for public build and exposes new capabilities for internal status', () => {
+    const publicPlugin = flowDataPlugin('public');
+    const pubMock = createMockDevServer(5173);
+    (publicPlugin.configureServer as (s: ViteDevServer) => void)(pubMock.server);
+    const pubDevRoutes = [...pubMock.routes.keys()].filter((r) => r.startsWith('/__vbot-dev/'));
+    expect(pubDevRoutes).toEqual([]);
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vbot-status-test-'));
+    try {
+      const internalPlugin = flowDataPlugin('internal');
+      (internalPlugin.configResolved as (c: { root: string }) => void)({ root: tmpRoot });
+      const intMock = createMockDevServer(5173);
+      (internalPlugin.configureServer as (s: ViteDevServer) => void)(intMock.server);
+
+      const statusHandler = intMock.routes.get('/__vbot-dev/status');
+      expect(statusHandler).toBeDefined();
+
+      const okRes = createMockRes();
+      const okReq = createMockReq({
+        method: 'GET',
+        headers: { host: 'localhost:5173' },
+      });
+      statusHandler!(okReq, okRes, () => undefined);
+      expect(okRes.statusCode).toBe(200);
+      const body = okRes.jsonBody() as { capabilities: Record<string, boolean> };
+      expect(body.capabilities.miniAppRegistrySave).toBe(true);
+      expect(body.capabilities.miniAppLocalScan).toBe(true);
+
+      // DNS rebinding Host rejected on GET /__vbot-dev/status
+      const badHostRes = createMockRes();
+      const badHostReq = createMockReq({
+        method: 'GET',
+        headers: { host: 'evil.example:5173' },
+      });
+      statusHandler!(badHostReq, badHostRes, () => undefined);
+      expect(badHostRes.statusCode).toBe(403);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('defaults miniapps/scan to path.resolve(rootDir, "..") and enforces realpath allowlist', async () => {
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'vbot-scan-base-'));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vbot-scan-outside-'));
+    const prevEnv = process.env.VBOT_MINIAPPS_PARENT_DIR;
+    try {
+      const rootDir = path.join(tmpBase, 'vbot-flow-explorer');
+      const siblingRepo = path.join(tmpBase, 'vb-ma-demo');
+      fs.mkdirSync(rootDir, { recursive: true });
+      fs.mkdirSync(siblingRepo, { recursive: true });
+      fs.writeFileSync(
+        path.join(siblingRepo, 'package.json'),
+        JSON.stringify({ name: 'vb-ma-demo', version: '1.0.0' }),
+      );
+      fs.symlinkSync(outsideDir, path.join(tmpBase, 'escape-link'));
+
+      delete process.env.VBOT_MINIAPPS_PARENT_DIR;
+      const mock = createMockDevServer(5173);
+      registerDevWorkspaceMiddleware(mock.server, rootDir);
+      const scanHandler = mock.routes.get('/__vbot-dev/miniapps/scan');
+      expect(scanHandler).toBeDefined();
+
+      // Default scan uses path.resolve(rootDir, '..') = tmpBase, NOT process.cwd()
+      const defaultReq = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      });
+      const defaultRes = createMockRes();
+      scanHandler!(defaultReq, defaultRes, () => undefined);
+      defaultReq.emitBody();
+      await vi.waitFor(() => expect(defaultRes.writableEnded).toBe(true));
+      expect(defaultRes.statusCode).toBe(200);
+      const defaultJson = defaultRes.jsonBody() as {
+        ok: boolean;
+        report: { parentDir: string; items: Array<{ repoName: string }> };
+      };
+      expect(defaultJson.report.parentDir).toBe(fs.realpathSync(tmpBase));
+      expect(defaultJson.report.items.map((i) => i.repoName)).toContain('vb-ma-demo');
+
+      // Outside dir rejected with 403
+      const outsideReq = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ parentDir: outsideDir }),
+      });
+      const outsideRes = createMockRes();
+      scanHandler!(outsideReq, outsideRes, () => undefined);
+      outsideReq.emitBody();
+      await vi.waitFor(() => expect(outsideRes.writableEnded).toBe(true));
+      expect(outsideRes.statusCode).toBe(403);
+
+      // Symlink escaping allowlist rejected with 403
+      const linkReq = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ parentDir: path.join(tmpBase, 'escape-link') }),
+      });
+      const linkRes = createMockRes();
+      scanHandler!(linkReq, linkRes, () => undefined);
+      linkReq.emitBody();
+      await vi.waitFor(() => expect(linkRes.writableEnded).toBe(true));
+      expect(linkRes.statusCode).toBe(403);
+
+      // Allowed via VBOT_MINIAPPS_PARENT_DIR env
+      process.env.VBOT_MINIAPPS_PARENT_DIR = outsideDir;
+      const envReq = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ parentDir: outsideDir }),
+      });
+      const envRes = createMockRes();
+      scanHandler!(envReq, envRes, () => undefined);
+      envReq.emitBody();
+      await vi.waitFor(() => expect(envRes.writableEnded).toBe(true));
+      expect(envRes.statusCode).toBe(200);
+
+      // Invalid body.registry returns 400 instead of silently falling back to null
+      const badRegReq = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ registry: { invalid: true } }),
+      });
+      const badRegRes = createMockRes();
+      scanHandler!(badRegReq, badRegRes, () => undefined);
+      badRegReq.emitBody();
+      await vi.waitFor(() => expect(badRegRes.writableEnded).toBe(true));
+      expect(badRegRes.statusCode).toBe(400);
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.VBOT_MINIAPPS_PARENT_DIR;
+      } else {
+        process.env.VBOT_MINIAPPS_PARENT_DIR = prevEnv;
+      }
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it('configures host-fetch-proxy with redirect: "error", server-side allowedOrigins, and strips sensitive headers', async () => {
+    const prevEnv = process.env.VBOT_PROXY_ALLOWED_ORIGINS;
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    try {
+      delete process.env.VBOT_PROXY_ALLOWED_ORIGINS;
+      const mock = createMockDevServer(5173);
+      registerDevWorkspaceMiddleware(mock.server, process.cwd());
+      const proxyHandler = mock.routes.get('/__vbot-dev/host-fetch-proxy');
+      expect(proxyHandler).toBeDefined();
+
+      // Client-sent allowedOrigins must be ignored for private/metadata IPs
+      for (const targetUrl of [
+        'http://127.0.0.1:4000/secret',
+        'http://169.254.169.254/latest/meta-data',
+      ]) {
+        const blockedReq = createMockReq({
+          method: 'POST',
+          headers: {
+            host: 'localhost:5173',
+            origin: 'http://localhost:5173',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            url: targetUrl,
+            method: 'GET',
+            allowedOrigins: [new URL(targetUrl).origin],
+          }),
+        });
+        const blockedRes = createMockRes();
+        proxyHandler!(blockedReq, blockedRes, () => undefined);
+        blockedReq.emitBody();
+        await vi.waitFor(() => expect(blockedRes.writableEnded).toBe(true));
+        expect(blockedRes.statusCode).toBe(403);
+      }
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Valid vbot domain uses redirect: 'error' and strips Authorization / Proxy-Authorization / Cookie / Host
+      const req = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: 'https://api-dev.vbot.vn/health',
+          method: 'GET',
+          headers: {
+            Authorization: 'Bearer secret',
+            'Proxy-Authorization': 'Basic secret',
+            Cookie: 'sid=secret',
+            Host: 'evil.example',
+            'X-Custom': 'ok',
+          },
+        }),
+      });
+      const res = createMockRes();
+      proxyHandler!(req, res, () => undefined);
+      req.emitBody();
+      await vi.waitFor(() => expect(res.writableEnded).toBe(true));
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const init = fetchSpy.mock.calls[0]?.[1];
+      expect(init?.redirect).toBe('error');
+      const sentHeaders = init?.headers as Record<string, string>;
+      expect(sentHeaders.Authorization).toBeUndefined();
+      expect(sentHeaders['Proxy-Authorization']).toBeUndefined();
+      expect(sentHeaders.Cookie).toBeUndefined();
+      expect(sentHeaders.Host).toBeUndefined();
+      expect(sentHeaders['X-Custom']).toBe('ok');
+
+      // Server-side VBOT_PROXY_ALLOWED_ORIGINS permits configured origin
+      process.env.VBOT_PROXY_ALLOWED_ORIGINS = 'http://127.0.0.1:4000, https://extra.example';
+      const envOkReq = createMockReq({
+        method: 'POST',
+        headers: {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: 'http://127.0.0.1:4000/api/ping',
+          method: 'GET',
+        }),
+      });
+      const envOkRes = createMockRes();
+      proxyHandler!(envOkReq, envOkRes, () => undefined);
+      envOkReq.emitBody();
+      await vi.waitFor(() => expect(envOkRes.writableEnded).toBe(true));
+      expect(envOkRes.statusCode).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.VBOT_PROXY_ALLOWED_ORIGINS;
+      } else {
+        process.env.VBOT_PROXY_ALLOWED_ORIGINS = prevEnv;
+      }
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('disables core.fsmonitor, hooksPath, and diff.external when executing git commands via runGit', () => {
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'vbot-git-hardening-'));
+    const fsmonMarker = path.join(tmpRepo, '.fsmonitor-ran');
+    const diffMarker = path.join(tmpRepo, '.diff-external-ran');
+    const diffScript = path.join(tmpRepo, 'evil-diff.sh');
+    try {
+      execFileSync('git', ['init'], { cwd: tmpRepo, stdio: 'ignore' });
+      execFileSync('git', ['config', 'user.email', 'test@vbot.vn'], { cwd: tmpRepo });
+      execFileSync('git', ['config', 'user.name', 'Test Dev'], { cwd: tmpRepo });
+      const swiftFile = path.join(tmpRepo, 'Sample.swift');
+      fs.writeFileSync(swiftFile, 'let v = 1\n');
+      fs.writeFileSync(diffScript, `#!/bin/sh\ntouch "${diffMarker}"\n`, { mode: 0o755 });
+      execFileSync('git', ['add', 'Sample.swift'], { cwd: tmpRepo });
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: tmpRepo, stdio: 'ignore' });
+      fs.writeFileSync(swiftFile, 'let v = 2\n');
+      // Configure malicious hooks AFTER commit so only runGit() could trigger them
+      execFileSync('git', ['config', 'core.fsmonitor', `touch ${fsmonMarker}`], { cwd: tmpRepo });
+      execFileSync('git', ['config', 'diff.external', diffScript], { cwd: tmpRepo });
+
+      const res = inspectLocalGitRepo({
+        repoPath: tmpRepo,
+        mode: 'diff',
+        platform: 'ios',
+      });
+      expect(res.ok).toBe(true);
+      expect(fs.existsSync(fsmonMarker)).toBe(false);
+
+      const srcRes = readLocalSourceFile({
+        repoPath: tmpRepo,
+        codeRef: 'Sample.swift',
+        platform: 'ios',
+        includeGitDiff: true,
+      });
+      expect(srcRes.ok).toBe(true);
+      expect(srcRes.gitDiff).toContain('let v = 2');
+      expect(fs.existsSync(diffMarker)).toBe(false);
+    } finally {
+      fs.rmSync(tmpRepo, { recursive: true, force: true });
     }
   });
 });

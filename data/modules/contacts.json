@@ -23,7 +23,7 @@
           "audience": "all",
           "summary": {
             "overview": "Quản lý danh bạ cá nhân với giao diện tìm kiếm A-Z nhanh, phân biệt rõ số chỉ mới lưu trên máy và số đã đồng bộ lên tài khoản VBot; dữ liệu tự tách riêng theo từng tài khoản đăng nhập.",
-            "tech": "Tab 3 (iOS UserContactsMiniAppViewController / Android UserContactsFragment) nhúng Mini App vb-ma-user-contact giao tiếp qua UserContactMiniAppBridgeHelper xuống SQLite tách theo uid."
+            "tech": "Tab 3 (iOS UserContactsMiniAppViewController / Android UserContactsFragment) nhúng Mini App vb-ma-user-contact giao tiếp qua UserContactMiniAppBridgeHelper xuống SQLite tách theo uid. VbM-909 (contact.config.v1): ContactConfigStore đồng bộ cấu hình showMembersInContacts qua GET api/project/getProjectConfig + WebSocket PROJECT_SETUP_CONFIG và bridge sang vb-ma-user-contact (v0.1.13, có tab Thành viên) qua Host Action user_contact_get_config và event contact_config_updated."
           },
           "media": [
             {
@@ -39,7 +39,8 @@
             "codeRefs": [
               "VBot/Controller/NewController/Contact/UserContactsMiniAppViewController.swift",
               "VBot/Service/UserContactMiniAppBridgeHelper.swift",
-              "VBot/Service/Database/UserContactDatabaseHelper.swift"
+              "VBot/Service/Database/UserContactDatabaseHelper.swift",
+              "VBot/Service/ContactConfigStore.swift"
             ],
             "byPlatform": {
               "android": {
@@ -52,7 +53,8 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/UserContactsFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UserContactMiniAppBridgeHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/db/UserContactDatabaseHelper.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/ContactConfigStore.kt"
                 ]
               }
             },
@@ -204,6 +206,29 @@
                   "payload": "{ request_id, callee_info | phoneNumber, displayName }",
                   "response": "{ request_id, success }",
                   "note": "Gọi nhanh từ dòng liên hệ giữ nguyên tên hiển thị."
+                },
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_contact_get_config",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController (ContactConfigStore.shared)",
+                    "android": "UserContactMiniAppBridgeHelper -> ContactConfigStore"
+                  },
+                  "miniAppFn": "callHostAction(\"user_contact_get_config\")",
+                  "payload": "{ forceRefresh?: boolean }",
+                  "response": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Lấy cấu hình contact.config.v1 hiện tại để bật/tắt tab Thành viên trong vb-ma-user-contact (VbM-909)."
+                },
+                {
+                  "direction": "host_to_miniapp",
+                  "name": "contact_config_updated",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController.dispatchContactConfigIfNeeded",
+                    "android": "UserContactsFragment -> EVENT_CONTACT_CONFIG_UPDATED"
+                  },
+                  "miniAppFn": "onEvent(\"contact_config_updated\", handler)",
+                  "payload": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Host đẩy xuống Mini App ngay khi nhận sự kiện socket PROJECT_SETUP_CONFIG hoặc refresh nền."
                 }
               ]
             },
@@ -216,7 +241,17 @@
               "explanation": "Khác biệt đến từ cơ chế chống vòng lặp userInfo vs computeContactsSignature (chặn LiveData sticky replay) và việc bỏ FLAG_ACTIVITY_NEW_TASK khi mở Cài đặt Android để nhấn Back quay về VBot.",
               "recommendation": "Không cần sửa — cùng mang lại trải nghiệm danh bạ & quay lại từ Settings mượt mà trên cả 2 HĐH.",
               "fixTarget": "none"
-            }
+            },
+            "apisOrEvents": [
+              "GET api/project/getProjectConfig (contact.config.v1)",
+              "WebSocket PROJECT_SETUP_CONFIG",
+              "Host Action user_contact_get_config",
+              "Event contact_config_updated"
+            ]
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -398,7 +433,7 @@
           "audience": "tech",
           "summary": {
             "overview": "Lá đại diện Mini App Danh bạ cá nhân (vb-ma-user-contact) nhúng trong Tab 3: bấm '+12' để bung 4 luồng giao tiếp Host ↔ Mini App (Nạp danh bạ máy, Thêm/Sửa, Xoá & Chống lặp, Gọi nhanh) và chạy 4 kịch bản ví dụ.",
-            "tech": "Host (iOS UserContactsMiniAppViewController / Android UserContactsFragment + UserContactMiniAppBridgeHelper) giữ SQLite theo uid; Mini App Svelte (hostBridge.ts + userContactStore.svelte.ts) đồng bộ ngược qua Bridge."
+            "tech": "Host (iOS UserContactsMiniAppViewController / Android UserContactsFragment + UserContactMiniAppBridgeHelper) giữ SQLite theo uid; Mini App Svelte (hostBridge.ts + userContactStore.svelte.ts) đồng bộ ngược qua Bridge. VbM-909 (contact.config.v1): ContactConfigStore đồng bộ cấu hình showMembersInContacts qua GET api/project/getProjectConfig + WebSocket PROJECT_SETUP_CONFIG và bridge sang vb-ma-user-contact (v0.1.13, có tab Thành viên) qua Host Action user_contact_get_config và event contact_config_updated."
           },
           "techDetail": {
             "platformDiffNote": "Android dùng VbMABridge (@JavascriptInterface) + SQLiteOpenHelper (vbot_user_contact.db v2), chống lặp bằng computeContactsSignature và mở Settings không gắn FLAG_ACTIVITY_NEW_TASK.",
@@ -406,7 +441,8 @@
               "VBot/Controller/NewController/Contact/UserContactsMiniAppViewController.swift",
               "VBot/Service/UserContactMiniAppBridgeHelper.swift",
               "vb-ma-user-contact/src/lib/bridge/hostBridge.ts",
-              "vb-ma-user-contact/src/lib/stores/userContactStore.svelte.ts"
+              "vb-ma-user-contact/src/lib/stores/userContactStore.svelte.ts",
+              "VBot/Service/ContactConfigStore.swift"
             ],
             "byPlatform": {
               "android": {
@@ -415,7 +451,8 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/UserContactsFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UserContactMiniAppBridgeHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/db/UserContactDatabaseHelper.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/ContactConfigStore.kt"
                 ]
               }
             },
@@ -428,12 +465,22 @@
               "explanation": "Khác biệt về lớp cầu nối (@JavascriptInterface vs WKWebView), thư viện SQLiteOpenHelper vs C API, và cơ chế Settings/loop guard đặc thù Android LiveData.",
               "recommendation": "Không cần sửa — logic Mini App Danh bạ cá nhân và trải nghiệm người dùng giống nhau.",
               "fixTarget": "none"
-            }
+            },
+            "apisOrEvents": [
+              "GET api/project/getProjectConfig (contact.config.v1)",
+              "WebSocket PROJECT_SETUP_CONFIG",
+              "Host Action user_contact_get_config",
+              "Event contact_config_updated"
+            ]
           },
           "relatedNodeIds": [
             "contact-personal",
             "miniapp-list"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "ma-contact-forward",
@@ -595,13 +642,14 @@
           "audience": "tech",
           "summary": {
             "overview": "Mini App đọc và lưu trữ danh bạ an toàn thông qua bộ nhớ nội bộ của ứng dụng.",
-            "tech": "Mini App gọi request_host_action qua UserContactMiniAppBridgeHelper điều phối 5 lệnh SQLite & quyền danh bạ máy trên cả iOS và Android."
+            "tech": "Mini App gọi request_host_action qua UserContactMiniAppBridgeHelper điều phối 5 lệnh SQLite & quyền danh bạ máy trên cả iOS và Android. VbM-909 (contact.config.v1): ContactConfigStore đồng bộ cấu hình showMembersInContacts qua GET api/project/getProjectConfig + WebSocket PROJECT_SETUP_CONFIG và bridge sang vb-ma-user-contact (v0.1.13, có tab Thành viên) qua Host Action user_contact_get_config và event contact_config_updated."
           },
           "techDetail": {
             "platformDiffNote": "Cầu nối WebView trên iOS dùng WKWebView ScriptMessageHandler ('vbma'); Android dùng VbMABridge (@JavascriptInterface) và gộp yêu cầu READ_CONTACTS qua ActivityResultContracts.RequestPermission.",
             "codeRefs": [
               "VBot/Service/UserContactMiniAppBridgeHelper.swift",
-              "VBot/Service/UserContactService.swift"
+              "VBot/Service/UserContactService.swift",
+              "VBot/Service/ContactConfigStore.swift"
             ],
             "byPlatform": {
               "android": {
@@ -609,7 +657,8 @@
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/UserContactMiniAppBridgeHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/db/UserContactDatabaseHelper.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/service/UserContactManager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/ContactConfigStore.kt"
                 ]
               }
             },
@@ -694,6 +743,29 @@
                   "payload": "{ reason: 'local_db_changed' }",
                   "note": "Chống lặp vô hạn khi cập nhật từ Native hoặc Mini App.",
                   "parityNote": "iOS dùng userInfo['source'] = 'miniapp_bridge'; Android dùng lastDeliveredSignature = computeContactsSignature(uid, items) & bỏ qua null ban đầu để chặn LiveData sticky replay."
+                },
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_contact_get_config",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController (ContactConfigStore.shared)",
+                    "android": "UserContactMiniAppBridgeHelper -> ContactConfigStore"
+                  },
+                  "miniAppFn": "callHostAction(\"user_contact_get_config\")",
+                  "payload": "{ forceRefresh?: boolean }",
+                  "response": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Lấy cấu hình contact.config.v1 hiện tại để bật/tắt tab Thành viên trong vb-ma-user-contact (VbM-909)."
+                },
+                {
+                  "direction": "host_to_miniapp",
+                  "name": "contact_config_updated",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController.dispatchContactConfigIfNeeded",
+                    "android": "UserContactsFragment -> EVENT_CONTACT_CONFIG_UPDATED"
+                  },
+                  "miniAppFn": "onEvent(\"contact_config_updated\", handler)",
+                  "payload": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Host đẩy xuống Mini App ngay khi nhận sự kiện socket PROJECT_SETUP_CONFIG hoặc refresh nền."
                 }
               ]
             },
@@ -706,7 +778,17 @@
               "explanation": "iOS dùng WKWebView ScriptMessageHandler (\"vbma\") + NotificationCenter; Android dùng @JavascriptInterface (\"VbMABridge\") + LiveData signature + ActivityResultContracts — bắt buộc khác API WebView từng OS.",
               "recommendation": "Không cần sửa — đây là cầu nối kỹ thuật gốc khác nhau giữa WKWebView và Android WebView.",
               "fixTarget": "none"
-            }
+            },
+            "apisOrEvents": [
+              "GET api/project/getProjectConfig (contact.config.v1)",
+              "WebSocket PROJECT_SETUP_CONFIG",
+              "Host Action user_contact_get_config",
+              "Event contact_config_updated"
+            ]
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -1347,19 +1429,21 @@
           "audience": "tech",
           "summary": {
             "overview": "Host khởi tạo Mini App Danh bạ cá nhân ở chế độ nhúng tab (startParam: 'embedded') và truyền bộ màu giao diện.",
-            "tech": "iOS UserContactsMiniAppViewController -> VbMa.shared.createMiniAppViewController(...); Android UserContactsFragment -> MiniAppFragment.newInstance(\"vb-ma-user-contact\", startParam=\"embedded\", extraData=themeExtraData)."
+            "tech": "iOS UserContactsMiniAppViewController -> VbMa.shared.createMiniAppViewController(...); Android UserContactsFragment -> MiniAppFragment.newInstance(\"vb-ma-user-contact\", startParam=\"embedded\", extraData=themeExtraData). VbM-909 (contact.config.v1): ContactConfigStore đồng bộ cấu hình showMembersInContacts qua GET api/project/getProjectConfig + WebSocket PROJECT_SETUP_CONFIG và bridge sang vb-ma-user-contact (v0.1.13, có tab Thành viên) qua Host Action user_contact_get_config và event contact_config_updated."
           },
           "techDetail": {
             "platformDiffNote": "Android dùng MainActivity (AHBottomNavigation add/show/hide để giữ sống WebView khi chuyển tab) nhúng MiniAppFragment; iOS gắn WKWebView vào UserContactsMiniAppViewController.",
             "codeRefs": [
-              "VBot/Controller/NewController/Contact/UserContactsMiniAppViewController.swift"
+              "VBot/Controller/NewController/Contact/UserContactsMiniAppViewController.swift",
+              "VBot/Service/ContactConfigStore.swift"
             ],
             "byPlatform": {
               "android": {
                 "summary": "UserContactsFragment (Tab 3 trong MainActivity) nhúng MiniAppFragment.newInstance(\"vb-ma-user-contact\", startParam=\"embedded\", extraData=themeExtraData).",
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/phone/UserContactsFragment.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/ContactConfigStore.kt"
                 ]
               }
             },
@@ -1384,6 +1468,29 @@
                   "payload": "{ id, locale, startParam, extraData: { theme_params, themeParams } }",
                   "examplePayload": "{\n  \"id\": \"vb-ma-user-contact\",\n  \"locale\": \"vi\",\n  \"startParam\": \"embedded\",\n  \"extraData\": {\n    \"theme_params\": {\n      \"bg_color\": \"#FFFFFF\",\n      \"text_color\": \"#111827\"\n    }\n  }\n}",
                   "note": "Khi Mini App báo 'ready', SDK mở khóa hàng đợi sự kiện và đẩy refresh_data / theme_changed vào JS."
+                },
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_contact_get_config",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController (ContactConfigStore.shared)",
+                    "android": "UserContactMiniAppBridgeHelper -> ContactConfigStore"
+                  },
+                  "miniAppFn": "callHostAction(\"user_contact_get_config\")",
+                  "payload": "{ forceRefresh?: boolean }",
+                  "response": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Lấy cấu hình contact.config.v1 hiện tại để bật/tắt tab Thành viên trong vb-ma-user-contact (VbM-909)."
+                },
+                {
+                  "direction": "host_to_miniapp",
+                  "name": "contact_config_updated",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController.dispatchContactConfigIfNeeded",
+                    "android": "UserContactsFragment -> EVENT_CONTACT_CONFIG_UPDATED"
+                  },
+                  "miniAppFn": "onEvent(\"contact_config_updated\", handler)",
+                  "payload": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Host đẩy xuống Mini App ngay khi nhận sự kiện socket PROJECT_SETUP_CONFIG hoặc refresh nền."
                 }
               ]
             },
@@ -1396,7 +1503,17 @@
               "explanation": "Khác biệt chỉ ở container chứa WebView: Fragment với AHBottomNavigation add/show/hide (Android) và ViewController với WKWebView (iOS).",
               "recommendation": "Không cần sửa — cùng kết quả nhúng và giữ sống WebView.",
               "fixTarget": "none"
-            }
+            },
+            "apisOrEvents": [
+              "GET api/project/getProjectConfig (contact.config.v1)",
+              "WebSocket PROJECT_SETUP_CONFIG",
+              "Host Action user_contact_get_config",
+              "Event contact_config_updated"
+            ]
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -1976,7 +2093,7 @@
           "audience": "tech",
           "summary": {
             "overview": "Host nhận lệnh make_call, mở màn hình chọn Hotline / đàm thoại và phản hồi call_result về Mini App.",
-            "tech": "iOS lưu suppliedCallerName (TelephoneSDK PJSIP / CallKit); Android gọi MiniAppHelper.handleRequestCall → ChooseHotlineCallBottomSheet / makeDirectCall lưu CallModel.miniAppDisplayName -> NewCallActivity / VBotPhone.startOutgoingCall (PJSIP) và emit call_result ngay theo kết quả."
+            "tech": "iOS lưu suppliedCallerName (TelephoneSDK PJSIP / CallKit); Android gọi MiniAppHelper.handleRequestCall → ChooseHotlineCallBottomSheet / makeDirectCall lưu CallModel.miniAppDisplayName -> NewCallActivity / VBotPhone.startOutgoingCall (PJSIP) và emit call_result ngay theo kết quả. vb-ma-user-contact v0.1.13: giữ nguyên SĐT đã trim thô, tối ưu lookup gọi 2 bước và sanitize SIP dial target (iOS b9a7ed38)."
           },
           "techDetail": {
             "platformDiffNote": "Android nhận make_call qua MiniAppHelper.handleRequestCall (đợi ChooseHotlineCallBottomSheet nếu chưa có hotline mặc định) → MiniAppHelper.makeDirectCall gán CallModel.miniAppDisplayName, mở NewCallActivity và phát \"call_result\" ngay theo kết quả (success=true / USER_CANCELLED / NO_HOTLINE / ERROR).",
@@ -2017,6 +2134,29 @@
                   "exampleResponse": "{\n  \"request_id\": \"req_05\",\n  \"success\": true\n}",
                   "note": "Tên hiển thị truyền sẵn được giữ nguyên ưu tiên cao nhất trong suốt cuộc gọi.",
                   "parityNote": "iOS trả call_result sau khi dispatch VPMAppService.makeCall (có validate MISSING_PHONE_NUMBER); Android đợi chọn Hotline ở ChooseHotlineCallBottomSheet (nếu chưa có mặc định) rồi trả call_result ngay sau makeDirectCall (hoặc USER_CANCELLED / NO_HOTLINE / ERROR) và giữ tên qua CallModel.miniAppDisplayName."
+                },
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_contact_get_config",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController (ContactConfigStore.shared)",
+                    "android": "UserContactMiniAppBridgeHelper -> ContactConfigStore"
+                  },
+                  "miniAppFn": "callHostAction(\"user_contact_get_config\")",
+                  "payload": "{ forceRefresh?: boolean }",
+                  "response": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Lấy cấu hình contact.config.v1 hiện tại để bật/tắt tab Thành viên trong vb-ma-user-contact (VbM-909)."
+                },
+                {
+                  "direction": "host_to_miniapp",
+                  "name": "contact_config_updated",
+                  "hostFnByPlatform": {
+                    "ios": "UserContactsMiniAppViewController.dispatchContactConfigIfNeeded",
+                    "android": "UserContactsFragment -> EVENT_CONTACT_CONFIG_UPDATED"
+                  },
+                  "miniAppFn": "onEvent(\"contact_config_updated\", handler)",
+                  "payload": "{ showMembersInContacts: boolean, projectCode: string, updatedAt: number }",
+                  "note": "Host đẩy xuống Mini App ngay khi nhận sự kiện socket PROJECT_SETUP_CONFIG hoặc refresh nền."
                 }
               ]
             },
@@ -2033,7 +2173,11 @@
           },
           "relatedNodeIds": [
             "call-out-start"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         }
       ],
       "edges": [

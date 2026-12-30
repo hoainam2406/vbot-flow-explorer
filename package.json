@@ -10,14 +10,22 @@
     "build:public": "BUILD_TARGET=public vite build --outDir dist-public",
     "build:internal": "BUILD_TARGET=internal vite build --outDir dist-internal",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "validate:data": "tsx scripts/validate-data.ts",
     "audit:sync": "tsx scripts/audit-sync.ts",
     "audit:codebase": "tsx scripts/audit-codebase.ts",
     "sync:miniapps": "tsx scripts/sync-miniapps.ts",
+    "sync:host-apis": "tsx scripts/sync-host-apis.ts",
+    "sync:realtime-events": "tsx scripts/sync-realtime-events.ts",
+    "release:check": "tsx scripts/release-check.ts",
+    "mcp:server": "tsx mcp/server.ts",
     "sync:ma-ui": "tsx scripts/sync-ma-ui.ts",
     "check:public-leak": "tsx scripts/check-public-leak.ts",
     "media:optimize": "tsx scripts/media-optimize.ts",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "lint": "biome lint",
+    "lint:fix": "biome lint --write",
+    "format:check": "biome format"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.3",
@@ -30,6 +38,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "@vitejs/plugin-vue": "^6.0.11",

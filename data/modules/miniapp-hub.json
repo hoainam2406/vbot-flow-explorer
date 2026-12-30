@@ -20,14 +20,16 @@
           "audience": "all",
           "summary": {
             "overview": "Hiển thị lưới Phím tắt yêu thích, Gợi ý và toàn bộ danh mục 35 Mini App tải động từ server (chia thành 6 nhóm thực tế trên app: Cuộc gọi 11, Gọi tự động 6, Cài đặt nhóm 10, CRM 2, Nổi bật 5, Tiện ích 1).",
-            "tech": "FeaturesViewControllerV2 / FeatureFragment gọi VbMaSDK.fetchGlobalMiniApps() tải 36 app từ GET https://vb-ma.vbplatform.workers.dev/api/apps/global (cộng vb-ma-api-key trên /api/apps, gồm vb-ma-work-schedule Lịch làm việc v0.1.0), phân nhóm theo trường category trả về và lọc 4 lớp (hiddenApps, inCallOnlyMiniApps, 7 adminOnlyApps, 15 memberAppPermissions)."
+            "tech": "FeaturesViewControllerV2 / FeatureFragment gọi VbMaSDK.fetchGlobalMiniApps() tải 36 app từ GET https://vb-ma.vbplatform.workers.dev/api/apps/global (cộng vb-ma-api-key trên /api/apps, gồm vb-ma-work-schedule Lịch làm việc v0.1.0), phân nhóm theo trường category trả về và lọc 4 lớp (hiddenApps, inCallOnlyMiniApps, 7 adminOnlyApps, 15 memberAppPermissions). Tiêu đề nhóm Mini App đã hỗ trợ đa ngôn ngữ vi/en/my (MiniAppCategoryName). VbMaSDK nâng cấp truyền tệp gốc (choose_file, upload_file, download_file, open_downloaded_file, share_downloaded_file, cancel_file_transfer), blob streaming, chuẩn hóa MIME âm thanh Android, hỗ trợ FormData/binary cho G711CorsFetch iOS, đồng bộ theme/locale và khôi phục xác thực 3 tầng."
           },
           "techDetail": {
             "platformDiffNote": "Cả iOS và Android nạp động từ /api/apps/global (36 app Prod) với 7 adminOnlyApps và 15 memberAppPermissions giống hệt nhau — cả vb-ma-user-history-call lẫn vb-ma-crm đều mở cho mọi Member (iOS commit 0fcf3390). Lưu ý 8 app mở mặc định trên Prod (vb-ma-blacklist, vb-ma-ipcall-control, vb-ma-crm-v2, vb-ma-group-member, vb-ma-work-schedule, vb-ma-storage-management, vb-ma-sdk-mobile-push, vb-ma-widget) hiện chưa nằm trong bộ lọc Host nên mở mặc định cho mọi Member.",
             "codeRefs": [
               "VBot/Controller/NewController/Features/V2/FeaturesViewControllerV2.swift",
               "VBot/Service/MiniAppService.swift",
-              "VBot/Service/MiniAppCategoryName.swift"
+              "VBot/Service/MiniAppCategoryName.swift",
+              "VBot/Service/MiniAppThemeParams.swift",
+              "VBot/Service/MiniAppLocaleHelper.swift"
             ],
             "byPlatform": {
               "ios": {
@@ -44,7 +46,9 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/feature/FeatureFragment.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppActiveTracker.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppPermissionHelper.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppPermissionHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppCategoryName.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppThemeParams.kt"
                 ]
               }
             },
@@ -112,7 +116,11 @@
             "ma-contact-forward",
             "ma-2fa-setting",
             "call-incall-miniapps"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "agent-status-capsule",
@@ -121,8 +129,8 @@
           "kind": "module",
           "audience": "all",
           "summary": {
-            "overview": "Thanh trạng thái nổi trên tab Tính năng (và mục Tài khoản) cho biết nhân viên đang Trực tuyến, Vắng mặt hay Không làm phiền kèm lý do, giờ tự bật lại Trực tuyến và thiết bị đang đổ chuông; trưởng nhóm có thể quản lý sẵn danh sách mẫu lý do cho dự án.",
-            "tech": "Đã merge Project User State từ Nam-dev-SBSI vào Nam-dev (VbM-832 / VbC-644): nâng cấp VbUserStateHolder theo phạm vi project_code, đồng bộ qua GET api/project/get-state (fallback SIP thuần về getStateBySip/getState), 5 API mẫu lý do /api/project-user-state-temp/*, gửi WebSocket vbot.state (temp_id, name, description, duration_minute 0..43200) đợi ACK 10s, CustomUserStateConfigStore / 1-click note, đếm ngược <1m, Auto-Resume (ServerTimeUtils +7h) và setDeviceInbound."
+            "overview": "Hiển thị nhanh trạng thái làm việc và thiết bị nhận cuộc gọi ngay trên màn hình chính; chạm để mở giao diện Trạng thái & Thiết bị, xem lịch làm việc hôm nay, thiết lập trạng thái mặc định khi chọn nhóm và đồng bộ tức thời.",
+            "tech": "Đã merge Project User State từ Nam-dev-SBSI vào Nam-dev (VbM-832 / VbC-644): nâng cấp VbUserStateHolder theo phạm vi project_code, đồng bộ qua GET api/project/get-state (fallback SIP thuần về getStateBySip/getState), 5 API mẫu lý do /api/project-user-state-temp/*, gửi WebSocket vbot.state (temp_id, name, description, duration_minute 0..43200) đợi ACK 10s, CustomUserStateConfigStore / 1-click note, đếm ngược <1m, Auto-Resume (ServerTimeUtils +7h) và setDeviceInbound. VbM-881: bổ sung cấu hình trạng thái mặc định khi chọn nhóm (DefaultUserStateStore). VbM-920 (iOS) / VbM-921 (Android): khi tài khoản có project_code, chạm Capsule/Header mở Mini App vb-ma-user-status; tài khoản không có project_code fallback về bottom sheet native. [Hardening 23-24/12] iOS 5ac9cb3 / Android 8407626f: pass-through WebSocket an toàn (blockedEvents, pending cap 16, sessionGeneration), monotonic instanceKey, định dạng giờ hẹn (HH:mm) idempotent, chống double-toast thiết bị nhận cuộc gọi và chống zombie socket nền trên Android."
           },
           "techDetail": {
             "platformDiffNote": "Toàn bộ luồng Project User State (VbM-832 / VbC-644) gồm 6 API, tự động refresh token & retry HTTP 401 (ProjectUserStateRepository.executeWithRetry trên iOS vs OkHttp TokenAuthenticator gắn chung trên Android), CustomUserStateConfigStore, validate name (1..255) & description (0..500), hiển thị gọn chỉ tên lý do (name) trên thanh Capsule/Tài khoản và mở sheet từ cả Tab Tính năng lẫn Màn Tài khoản đã đồng bộ trên cả 2 HĐH.",
@@ -143,7 +151,11 @@
               "VBot/Model/ProjectUserStateModels.swift",
               "VBot/Utils/Helper/StateReasonUiHelper.swift",
               "VBot/Utils/Helper/ServerTimeUtils.swift",
-              "VBot/Service/VbDeviceInboundHolder.swift"
+              "VBot/Service/VbDeviceInboundHolder.swift",
+              "VBot/Service/DefaultUserStateStore.swift",
+              "VBot/Controller/NewController/ProjectAccount/DefaultUserStateConfigBottomSheetViewController.swift",
+              "VBot/Utils/Helper/DefaultUserStateUiHelper.swift",
+              "VBot/Service/UserStatusMiniAppBridge.swift"
             ],
             "byPlatform": {
               "ios": {
@@ -175,7 +187,11 @@
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusDeviceSyncManager.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonUiHelper.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ServerTimeUtils.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/ServerTimeUtils.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/DefaultUserStateStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/DefaultUserStateUiHelper.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbDeviceInboundHolder.kt"
                 ]
               }
             },
@@ -192,7 +208,7 @@
           },
           "meta": {
             "status": "stable",
-            "lastVerifiedAt": "2026-12-09"
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -203,7 +219,7 @@
           "audience": "all",
           "summary": {
             "overview": "Bấm kính lúp trên thanh tiêu đề để tìm nhanh khách hàng CRM, thành viên nội bộ, người dùng VBot hoặc lịch sử gần đây và bấm gọi ngay tại chỗ.",
-            "tech": "Đã nâng cấp đồng bộ trên Nam-dev (2026-12-09): cả iOS (GlobalSearchHelper + SearchCustomerViewController dùng APIService+MiniCRM + SearchMemberViewController + SearchUserViewController) và Android (GlobalSearchHelper + SearchAllFullActivity + SearchCustomerFragment/SearchCustomerCrmViewModel + SearchMemberFragment) đều tìm khách hàng qua CRM API và bổ sung tab Thành viên."
+            "tech": "Đã nâng cấp đồng bộ trên Nam-dev (2026-12-09): cả iOS (GlobalSearchHelper + SearchCustomerViewController dùng APIService+MiniCRM + SearchMemberViewController + SearchUserViewController) và Android (GlobalSearchHelper + SearchAllFullActivity + SearchCustomerFragment/SearchCustomerCrmViewModel + SearchMemberFragment) đều tìm khách hàng qua CRM API và bổ sung tab Thành viên. VbM-786: đồng bộ tab Tìm khách hàng CRM và Thành viên với Web Console trên cả Global Search và Dialpad Search."
           },
           "techDetail": {
             "platformDiffNote": "Cả 2 HĐH đều đã chuyển tìm Khách hàng sang CRM API (SearchCustomerViewController / SearchCustomerFragment + SearchCustomerCrmViewModel) và dùng GlobalSearchHelper + tab Thành viên (SearchMemberViewController / SearchMemberFragment). Android giữ thêm các tab Danh bạ, Gần đây, Tin nhắn, Ticket và ẩn icon kính lúp khi đứng ở Tab 3.",
@@ -250,7 +266,7 @@
           },
           "meta": {
             "status": "stable",
-            "lastVerifiedAt": "2026-12-09"
+            "lastVerifiedAt": "2026-12-25"
           },
           "relatedNodeIds": [
             "qr-code-hub"
@@ -1897,7 +1913,7 @@
           "audience": "all",
           "summary": {
             "overview": "Mở thanh tìm kiếm nhanh trên đầu màn hình và gõ tên, số điện thoại hoặc mã người dùng để tra cứu.",
-            "tech": "iOS mở qSearchViewController từ Features/Header (luôn hiện nút quét QR bên cạnh); Android MainActivity.ivSearch mở SearchAllFullActivity (ẩn icon tìm kiếm khi đang đứng ở Tab 3 Danh bạ cá nhân)."
+            "tech": "iOS mở qSearchViewController từ Features/Header (luôn hiện nút quét QR bên cạnh); Android MainActivity.ivSearch mở SearchAllFullActivity (ẩn icon tìm kiếm khi đang đứng ở Tab 3 Danh bạ cá nhân). VbM-786: đồng bộ tab Tìm khách hàng CRM và Thành viên với Web Console trên cả Global Search và Dialpad Search."
           },
           "techDetail": {
             "platformDiffNote": "Android ẩn kính lúp ở Tab 3 (shouldShowHeaderSearchIcon) và tự chọn tab Search tương ứng (typeSearch = tab + 1), đồng thời hiện gợi ý lịch sử gọi & chat gần nhất khi ô tìm còn trống.",
@@ -1923,6 +1939,10 @@
               "recommendation": "Cân nhắc đồng bộ quy tắc hiện nút Search theo tab và cân nhắc thêm lịch sử gần nhất cho iOS.",
               "fixTarget": "tbd"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -1933,7 +1953,7 @@
           "audience": "all",
           "summary": {
             "overview": "Phân nhóm kết quả tìm kiếm rõ ràng theo Khách hàng (dữ liệu CRM), Thành viên dự án, Người dùng VBot (và Danh bạ, Lịch sử, Tin nhắn, Công việc trên Android).",
-            "tech": "iOS dùng GlobalSearchHelper + SearchCustomerViewController (APIService+MiniCRM) + SearchMemberViewController + SearchUserViewController; Android dùng GlobalSearchHelper + SearchCustomerFragment (SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache) + SearchMemberFragment + các tab mở rộng."
+            "tech": "iOS dùng GlobalSearchHelper + SearchCustomerViewController (APIService+MiniCRM) + SearchMemberViewController + SearchUserViewController; Android dùng GlobalSearchHelper + SearchCustomerFragment (SearchCustomerCrmViewModel + CustomerApiService + CrmFieldCache) + SearchMemberFragment + các tab mở rộng. VbM-786: đồng bộ tab Tìm khách hàng CRM và Thành viên với Web Console trên cả Global Search và Dialpad Search."
           },
           "techDetail": {
             "codeRefs": [
@@ -1961,7 +1981,7 @@
           },
           "meta": {
             "status": "stable",
-            "lastVerifiedAt": "2026-12-09"
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -2021,7 +2041,7 @@
           "audience": "all",
           "summary": {
             "overview": "Chạm vào thanh trạng thái ở đầu tab Tính năng hoặc trong màn Tài khoản/Menu để mở bảng cài đặt; hệ thống tự đồng bộ ngầm trạng thái mới nhất của bạn trong dự án và nạp sẵn danh sách chip mẫu lý do.",
-            "tech": "Hiển thị ngay cache VbUserStateHolder.projectState và banner lý do đang áp dụng (Active Reason Banner nếu đang ở state 5/6), đồng thời gọi ngầm GET api/project/get-state (emitEvent=false, không bắn Toast) và GET api/project-user-state-temp/get-all (size=50) qua ProjectUserStateRepository. Trên iOS mở được từ cả FeatureConsoleCapsuleView lẫn UserProfileCell / AccountProjectVC."
+            "tech": "Hiển thị ngay cache VbUserStateHolder.projectState và banner lý do đang áp dụng (Active Reason Banner nếu đang ở state 5/6), đồng thời gọi ngầm GET api/project/get-state (emitEvent=false, không bắn Toast) và GET api/project-user-state-temp/get-all (size=50) qua ProjectUserStateRepository. Trên iOS mở được từ cả FeatureConsoleCapsuleView lẫn UserProfileCell / AccountProjectVC. Ưu tiên mở Mini App vb-ma-user-status khi có project_code (VbM-920 / VbM-921); fallback về Native sheet cho tài khoản không gắn project_code."
           },
           "techDetail": {
             "platformDiffNote": "Cả iOS (FeatureConsoleCapsuleView + AccountProjectVC/UserProfileCell) và Android (FeatureFragment + MenuActivity + NewAccountFragment) đều mở được bảng UserStatusAndDevice, hiển thị ngay cache cục bộ rồi tải ngầm get-state và chip mẫu temp/get-all (kèm CustomUserStateConfigStore).",
@@ -2070,6 +2090,10 @@
               "explanation": "Cả iOS (FeatureConsoleCapsuleView + AccountProjectVC/UserProfileCell) và Android (FeatureFragment + MenuActivity + NewAccountFragment) đều mở được bảng UserStatusAndDevice, hiển thị ngay cache cục bộ và gọi ngầm GET api/project/get-state + GET api/project-user-state-temp/get-all.",
               "recommendation": "Không cần sửa — luồng mở bảng và nạp dữ liệu nền đã đồng bộ trên cả 2 HĐH."
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -2080,7 +2104,7 @@
           "audience": "all",
           "summary": {
             "overview": "Chọn Trực tuyến để bật sẵn sàng ngay, hoặc chọn Vắng mặt / Không làm phiền để mở khung nhập lý do (chọn nhanh 1-click từ mẫu hoặc tự gõ, thêm ghi chú/mô tả tùy chọn) và hẹn giờ tự bật lại Trực tuyến (kèm đếm ngược <1m).",
-            "tech": "Chọn state 1 gửi ngay qua socket; chọn state 5/6 mở Inline Form (KHÔNG gửi socket ngay): validate name (1..255), description tùy chọn (0..500), duration_minute (0..43200); hỗ trợ 1-click note UX, đồng bộ màu/icon chuẩn Web và đếm ngược <1m. Gửi WebSocket method='vbot.state' và đợi PendingStateAck (timeout 10s)."
+            "tech": "Chọn state 1 gửi ngay qua socket; chọn state 5/6 mở Inline Form (KHÔNG gửi socket ngay): validate name (1..255), description tùy chọn (0..500), duration_minute (0..43200); hỗ trợ 1-click note UX, đồng bộ màu/icon chuẩn Web và đếm ngược <1m. Gửi WebSocket method='vbot.state' và đợi PendingStateAck (timeout 10s). Hỗ trợ cấu hình trạng thái mặc định khi chọn nhóm (VbM-881: DefaultUserStateStore & DefaultUserStateUiHelper)."
           },
           "techDetail": {
             "platformDiffNote": "Hai HĐH đồng bộ 100% quy tắc validate (name 1..255, description 0..500, duration 0..43200), đồng bộ màu/icon Web, 1-click note UX, cơ chế xóa temp_id khi sửa text khác mẫu và đợi ACK 10s.",
@@ -2132,6 +2156,10 @@
               "recommendation": "Không cần sửa — luồng chọn trạng thái, validate và hiển thị lý do đã đồng bộ hoàn toàn trên cả 2 HĐH.",
               "fixTarget": "none"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -2320,6 +2348,129 @@
               }
             }
           }
+        },
+        {
+          "id": "ma-user-status",
+          "label": "Mini App Trạng thái & Thiết bị",
+          "techLabel": "vb-ma-user-status (UserStatusMiniAppBridge · v0.1.10)",
+          "kind": "miniapp",
+          "audience": "all",
+          "summary": {
+            "overview": "Giao diện Mini App quản lý trạng thái làm việc, lý do tạm nghỉ, lịch làm việc hôm nay, trạng thái mặc định theo nhóm và chọn thiết bị nhận cuộc gọi ngay trong ứng dụng.",
+            "tech": "Mini App vb-ma-user-status (VbM-920 iOS / VbM-921 Android, v0.1.10) mở từ Home Capsule hoặc header Tài khoản khi có project_code (fallback Native cho Pure-SIP). Đã gia cố hardening ngày 23-24/12 (iOS 5ac9cb3 / Android 8407626f): raw pass-through WebSocket, blockedEvents (SETUP_2FA, SESSION_EXPIRED, CALL_INFO), FIFO pending cap 16, sessionGeneration, monotonic instanceKey, presentation watcher 11.6s (iOS), định dạng (HH:mm) idempotent, chống double-toast trên VbDeviceInboundHolder và chống zombie socket nền (Android)."
+          },
+          "techDetail": {
+            "platformDiffNote": "iOS dùng presentation watcher 11.6s + monotonic instanceKey; Android dùng per-activity sessionGeneration WeakHashMap + SocketBackgroundLiveness guard + validation nhẹ payload <=8KB cho vbot.state (1..6).",
+            "apisOrEvents": [
+              "Host Action user_state_get_socket_status",
+              "Host Action user_state_socket_send",
+              "Host Action user_state_sync_display",
+              "Event user_state_socket_event",
+              "Event socket_connection_changed"
+            ],
+            "codeRefs": [
+              "VBot/Service/UserStatusMiniAppBridge.swift",
+              "VBot/Service/VbUserStateHolder.swift",
+              "VBot/Service/VbDeviceInboundHolder.swift",
+              "VBot/Utils/Helper/StateReasonUiHelper.swift"
+            ],
+            "byPlatform": {
+              "ios": {
+                "summary": "UserStatusMiniAppBridge.swift pass-through nguyên bản raw_payload & raw text, chặn SETUP_2FA/SESSION_EXPIRED/CALL_INFO, đồng bộ giờ hẹn (HH:mm) idempotent trên FeatureConsoleCapsuleView.",
+                "codeRefs": [
+                  "VBot/Service/UserStatusMiniAppBridge.swift",
+                  "VBot/Service/VbUserStateHolder.swift",
+                  "VBot/Service/VbDeviceInboundHolder.swift",
+                  "VBot/Utils/Helper/StateReasonUiHelper.swift"
+                ]
+              },
+              "android": {
+                "summary": "UserStatusMiniAppBridge.kt kiểm tra kích thước payload <=8KB, scope project_code chặt chẽ, CloseSyncResult, và chống zombie socket khi app xuống nền.",
+                "codeRefs": [
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbDeviceInboundHolder.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/bottomsheet/user_status_device/StateReasonUiHelper.kt"
+                ]
+              }
+            },
+            "miniAppBridge": {
+              "miniAppId": "vb-ma-user-status",
+              "embedMode": "modal",
+              "transportByPlatform": {
+                "ios": "WKWebView ScriptMessageHandler \"vbma\" ↔ UserStatusMiniAppBridge.swift",
+                "android": "WebView @JavascriptInterface \"VbMABridge\" ↔ UserStatusMiniAppBridge.kt"
+              },
+              "messages": [
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_state_get_socket_status",
+                  "hostFnByPlatform": {
+                    "ios": "UserStatusMiniAppBridge.actionGetSocketStatus",
+                    "android": "UserStatusMiniAppBridge.ACTION_GET_SOCKET_STATUS"
+                  },
+                  "miniAppFn": "callHostAction(\"user_state_get_socket_status\")",
+                  "response": "{ connected: boolean, bridgeVersion: 1, projectCode: string }"
+                },
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_state_socket_send",
+                  "hostFnByPlatform": {
+                    "ios": "UserStatusMiniAppBridge.actionSocketSend (raw_payload pass-through)",
+                    "android": "UserStatusMiniAppBridge.ACTION_SOCKET_SEND (<=8KB, vbot.state)"
+                  },
+                  "miniAppFn": "callHostAction(\"user_state_socket_send\", { method, raw_payload, msgId })",
+                  "payload": "{ method: \"vbot.state\", raw_payload: string, msgId?: string }",
+                  "response": "{ ok: boolean, queued?: boolean }"
+                },
+                {
+                  "direction": "miniapp_to_host",
+                  "name": "user_state_sync_display",
+                  "hostFnByPlatform": {
+                    "ios": "UserStatusMiniAppBridge.actionSyncDisplay -> VbUserStateHolder",
+                    "android": "UserStatusMiniAppBridge.ACTION_SYNC_DISPLAY -> VbUserStateHolder"
+                  },
+                  "miniAppFn": "callHostAction(\"user_state_sync_display\", { state, label, color, iconKey, resumeAt, devices })",
+                  "payload": "{ state: 1..6, label: string, color?: string, iconKey?: string, resumeAt?: number, devices?: string[] }",
+                  "response": "{ ok: boolean }"
+                },
+                {
+                  "direction": "host_to_miniapp",
+                  "name": "user_state_socket_event",
+                  "hostFnByPlatform": {
+                    "ios": "UserStatusMiniAppBridge.eventSocketMessage",
+                    "android": "UserStatusMiniAppBridge.EVENT_SOCKET_MESSAGE"
+                  },
+                  "miniAppFn": "onEvent(\"user_state_socket_event\", handler)",
+                  "payload": "{ raw: string, event?: string, msgId?: string }"
+                },
+                {
+                  "direction": "host_to_miniapp",
+                  "name": "socket_connection_changed",
+                  "hostFnByPlatform": {
+                    "ios": "UserStatusMiniAppBridge.eventSocketConnectionChanged",
+                    "android": "UserStatusMiniAppBridge.EVENT_SOCKET_CONNECTION_CHANGED"
+                  },
+                  "miniAppFn": "onEvent(\"socket_connection_changed\", handler)",
+                  "payload": "{ connected: boolean }"
+                }
+              ]
+            },
+            "parityAssessment": {
+              "code": "HUB-27",
+              "verdict": "synced",
+              "sameLogic": true,
+              "sameOutcome": true,
+              "needsFix": "no",
+              "explanation": "vb-ma-user-status đã đồng bộ đầy đủ cầu nối WebSocket pass-through, lifecycle hardening, hiển thị giờ hẹn idempotent và chống double-toast trên cả iOS và Android.",
+              "recommendation": "Không cần chỉnh sửa.",
+              "fixTarget": "none"
+            }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         }
       ],
       "edges": [
@@ -2363,6 +2514,12 @@
           "source": "as-auto-resume-reconnect",
           "target": "as-realtime-sync",
           "audience": "tech"
+        },
+        {
+          "id": "e-as-open-ma-user-status",
+          "source": "as-open-sheet",
+          "target": "ma-user-status",
+          "label": "Có project_code"
         }
       ],
       "scenarios": [

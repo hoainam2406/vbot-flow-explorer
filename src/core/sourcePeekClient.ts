@@ -42,6 +42,8 @@ export interface SourcePeekLaunchContext {
   androidRef?: string;
   iosRefs?: string[];
   androidRefs?: string[];
+  iosLine?: number;
+  androidLine?: number;
   symbolQuery?: string;
 }
 

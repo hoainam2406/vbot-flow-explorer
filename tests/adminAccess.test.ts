@@ -1,6 +1,6 @@
 // tests/adminAccess.test.ts
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_LOCKOUT_DURATION_MS,
   ADMIN_PASSCODE_SALT,
@@ -14,7 +14,7 @@ import {
   sha256HexSync,
   verifyAdminPasscode,
 } from '../src/core/adminAccess';
-import { resolveAdminPasscodeHash } from '../vite.config';
+import { resolveAdminPasscodeHash } from '../vite.config.ts';
 
 function createMockStorage(initial: Record<string, string> = {}): Storage {
   const store = new Map<string, string>(Object.entries(initial));
@@ -72,6 +72,102 @@ describe('adminAccess', () => {
     expect(fallback).toBe(
       createHash('sha256').update(`${ADMIN_PASSCODE_SALT}vbot-admin`).digest('hex'),
     );
+  });
+
+  describe('resolveAdminPasscodeHash CI guards', () => {
+    const defaultHash = createHash('sha256')
+      .update(`${ADMIN_PASSCODE_SALT}vbot-admin`)
+      .digest('hex');
+
+    it('returns empty string without warning or throwing for public builds even in strict CI', () => {
+      const warn = vi.fn();
+      expect(
+        resolveAdminPasscodeHash(
+          'public',
+          { CI: 'true', STRICT_ADMIN_PASSCODE: '1' },
+          warn,
+        ),
+      ).toBe('');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('warns and falls back to default hash in CI when both secrets are missing', () => {
+      const warn = vi.fn();
+      const hash = resolveAdminPasscodeHash('internal', { CI: 'true' }, warn);
+      expect(hash).toBe(defaultHash);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/ADMIN_PASSCODE/);
+    });
+
+    it('does not warn locally when secrets are omitted outside CI', () => {
+      const warn = vi.fn();
+      const hash = resolveAdminPasscodeHash('internal', {}, warn);
+      expect(hash).toBe(defaultHash);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('throws when STRICT_ADMIN_PASSCODE=1 in CI and both secrets are missing', () => {
+      const warn = vi.fn();
+      expect(() =>
+        resolveAdminPasscodeHash(
+          'internal',
+          { CI: 'true', STRICT_ADMIN_PASSCODE: '1' },
+          warn,
+        ),
+      ).toThrow(/ADMIN_PASSCODE/);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('throws fail-fast when VITE_ADMIN_PASSCODE_HASH is malformed (63 chars or non-hex)', () => {
+      const warn = vi.fn();
+      expect(() =>
+        resolveAdminPasscodeHash('internal', { VITE_ADMIN_PASSCODE_HASH: 'a'.repeat(63) }, warn),
+      ).toThrow(/VITE_ADMIN_PASSCODE_HASH/);
+      expect(() =>
+        resolveAdminPasscodeHash('internal', { VITE_ADMIN_PASSCODE_HASH: 'g'.repeat(64) }, warn),
+      ).toThrow(/VITE_ADMIN_PASSCODE_HASH/);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('warns about strength in CI when VITE_ADMIN_PASSCODE is shorter than 8 chars and still returns hash', () => {
+      const warn = vi.fn();
+      const hash = resolveAdminPasscodeHash(
+        'internal',
+        { CI: 'true', VITE_ADMIN_PASSCODE: 'short1!' },
+        warn,
+      );
+      expect(hash).toBe(
+        createHash('sha256').update(`${ADMIN_PASSCODE_SALT}short1!`).digest('hex'),
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/8/);
+    });
+
+    it('accepts valid 64-char hex VITE_ADMIN_PASSCODE_HASH without warning and lowercases it', () => {
+      const warn = vi.fn();
+      const explicit = 'ABCDEF01'.repeat(8);
+      expect(
+        resolveAdminPasscodeHash(
+          'internal',
+          { CI: 'true', STRICT_ADMIN_PASSCODE: '1', VITE_ADMIN_PASSCODE_HASH: explicit },
+          warn,
+        ),
+      ).toBe(explicit.toLowerCase());
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('accepts valid VITE_ADMIN_PASSCODE (>= 8 chars) in CI without warning', () => {
+      const warn = vi.fn();
+      const hash = resolveAdminPasscodeHash(
+        'internal',
+        { CI: 'true', STRICT_ADMIN_PASSCODE: '1', VITE_ADMIN_PASSCODE: 'StrongPass123' },
+        warn,
+      );
+      expect(hash).toBe(
+        createHash('sha256').update(`${ADMIN_PASSCODE_SALT}StrongPass123`).digest('hex'),
+      );
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('verifies passcodes strictly and performs constant-time comparison', async () => {

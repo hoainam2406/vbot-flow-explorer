@@ -16,11 +16,11 @@ import {
 } from '../src/data/miniAppPermissionMatrix';
 
 describe('miniAppPermissionMatrix', () => {
-  it('maps every single Mini App in the 42-app catalog without orphan keys', () => {
+  it('maps every single Mini App in the 43-app catalog without orphan keys', () => {
     const catalogIds = MINI_APP_CATALOG.map((app) => app.id).sort();
     const profileKeys = Object.keys(MINI_APP_PERMISSION_PROFILES).sort();
     expect(profileKeys).toEqual(catalogIds);
-    expect(profileKeys).toHaveLength(42);
+    expect(profileKeys).toHaveLength(43);
   });
 
   it('defines all 9 standard permission modules with valid manifest and SDK snippets', () => {

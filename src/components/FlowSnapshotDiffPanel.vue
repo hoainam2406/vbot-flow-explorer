@@ -24,6 +24,11 @@ import {
   exportSnapshotDiffChangelogMarkdown,
   parseDatasetSnapshotJson,
 } from '../core/flowSnapshotDiff';
+import {
+  compareHostApiBranches,
+  exportHostApiBranchDiffMarkdown,
+  type HostApiBranchDiffReport,
+} from '../core/hostApiEngine';
 import type { FlowBranchInfo, MergedFlowDataset } from '../data/schema';
 
 const props = defineProps<{
@@ -59,23 +64,62 @@ const otherBranches = computed(() => {
 });
 const selectedCompareBranchId = ref('');
 const copiedReleaseNote = ref(false);
+const hostApiBranchDiff = shallowRef<HostApiBranchDiffReport | null>(null);
+const hostApiDiffExpanded = ref(false);
+const copiedHostApiDiff = ref(false);
+let branchDiffSeq = 0;
+
+const copyHostApiDiff = async () => {
+  if (!hostApiBranchDiff.value) return;
+  const ok = await copyTextToClipboard(exportHostApiBranchDiffMarkdown(hostApiBranchDiff.value));
+  if (ok) {
+    copiedHostApiDiff.value = true;
+    pushToast('Đã copy Host API Branch Diff (.md)', 'success');
+    setTimeout(() => {
+      copiedHostApiDiff.value = false;
+    }, 1500);
+  }
+};
 
 const compareWithBranch = async (branchIdArg?: string) => {
   const targetId = (branchIdArg ?? selectedCompareBranchId.value) || otherBranches.value[0]?.id;
   if (!targetId) return;
+  const seq = ++branchDiffSeq;
   loadingBranchDiff.value = true;
+  hostApiBranchDiff.value = null;
   try {
     const loaded = await loadBranchDataset(targetId);
+    if (seq !== branchDiffSeq) return;
     baseDataset.value = loaded;
     baseLabel.value = `Nhánh ${targetId}`;
     pushToast(`Đang so sánh luồng hiện tại với nhánh ${targetId}`, 'success');
+
+    const currentId = props.activeBranchId || explorer.activeBranchId.value || '';
+    if (__ENABLE_TECH_MODE__ && currentId && targetId !== currentId) {
+      try {
+        const { loadBranchHostApiRegistry } = await import('virtual:host-api-registry');
+        const [baseHost, curHost] = await Promise.all([
+          loadBranchHostApiRegistry(targetId),
+          loadBranchHostApiRegistry(currentId),
+        ]);
+        if (seq === branchDiffSeq && baseHost && curHost) {
+          hostApiBranchDiff.value = compareHostApiBranches(baseHost, curHost);
+          hostApiDiffExpanded.value = hostApiBranchDiff.value.highRiskCount > 0;
+        }
+      } catch {
+        // Optional enrichment; keep flow diff working even if host API snapshot is unavailable
+      }
+    }
   } catch (err) {
+    if (seq !== branchDiffSeq) return;
     pushToast(
       err instanceof Error ? err.message : `Không thể tải dữ liệu nhánh ${targetId}`,
       'error',
     );
   } finally {
-    loadingBranchDiff.value = false;
+    if (seq === branchDiffSeq) {
+      loadingBranchDiff.value = false;
+    }
   }
 };
 
@@ -175,6 +219,7 @@ const handleImportSnapshot = async (event: Event) => {
     }
     baseDataset.value = parsed.dataset;
     baseLabel.value = parsed.label;
+    hostApiBranchDiff.value = null;
     pushToast(`Đã nạp snapshot "${parsed.label}" để đối chiếu`, 'success');
   } catch {
     pushToast('Không thể đọc file snapshot (.json)', 'error');
@@ -204,6 +249,7 @@ const loadGitSnapshot = async (refArg?: string) => {
     }
     baseDataset.value = data.dataset;
     baseLabel.value = `${data.ref}${data.commitDate ? ` (${data.commitDate})` : ''}`;
+    hostApiBranchDiff.value = null;
     pushToast(`Đã tải dữ liệu tại commit ${baseLabel.value}`, 'success');
   } catch (err) {
     pushToast(err instanceof Error ? err.message : 'Lỗi kết nối git snapshot', 'error');
@@ -283,7 +329,7 @@ const CHANGE_BADGE: Record<string, { label: string; cls: string }> = {
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             @click="downloadCurrentSnapshot"
           >
             <Download class="h-3.5 w-3.5" />
@@ -291,7 +337,7 @@ const CHANGE_BADGE: Record<string, { label: string; cls: string }> = {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-500 dark:bg-cyan-500 dark:text-slate-950"
+            class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-500 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
             @click="fileInputRef?.click()"
           >
             <Upload class="h-3.5 w-3.5" />
@@ -349,7 +395,7 @@ const CHANGE_BADGE: Record<string, { label: string; cls: string }> = {
         <button
           type="button"
           :disabled="loadingGitSnap"
-          class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-bold text-indigo-800 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300"
+          class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-bold text-indigo-800 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500/25"
           @click="loadGitSnapshot()"
         >
           <Loader2 v-if="loadingGitSnap" class="h-3.5 w-3.5 animate-spin" />
@@ -395,7 +441,7 @@ const CHANGE_BADGE: Record<string, { label: string; cls: string }> = {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300"
+            class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500/25"
             @click="copyReleaseNote"
           >
             <Check v-if="copiedReleaseNote" class="h-3.5 w-3.5 text-emerald-500" />
@@ -404,13 +450,89 @@ const CHANGE_BADGE: Record<string, { label: string; cls: string }> = {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             @click="copyChangelog"
           >
             <Check v-if="copiedChangelog" class="h-3.5 w-3.5 text-emerald-500" />
             <Copy v-else class="h-3.5 w-3.5" />
             Copy Changelog (.md)
           </button>
+        </div>
+      </div>
+
+      <!-- Cross-Branch Host API Diff -->
+      <div
+        v-if="hostApiBranchDiff"
+        data-testid="branch-diff-host-api-card"
+        class="space-y-2.5 rounded-xl border border-indigo-200 bg-white p-4 dark:border-indigo-500/35 dark:bg-slate-900/80"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="font-bold text-slate-900 dark:text-slate-100">
+              Chênh lệch Host API: <code>{{ hostApiBranchDiff.baseBranchId }}</code> ↔ <code>{{ hostApiBranchDiff.targetBranchId }}</code>
+            </h4>
+            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              Chỉ ở {{ hostApiBranchDiff.baseBranchId }}: {{ hostApiBranchDiff.onlyInBase.length }}
+            </span>
+            <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
+              Chỉ ở {{ hostApiBranchDiff.targetBranchId }}: {{ hostApiBranchDiff.onlyInTarget.length }}
+            </span>
+            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+              Lệch trạng thái: {{ hostApiBranchDiff.statusDrift.length }}
+            </span>
+            <span
+              v-if="hostApiBranchDiff.highRiskCount > 0"
+              class="rounded-full bg-rose-100 px-2 py-0.5 text-[10.5px] font-bold text-rose-800 dark:bg-rose-500/20 dark:text-rose-200"
+            >
+              ⚠️ Rủi ro cao: {{ hostApiBranchDiff.highRiskCount }}
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              @click="hostApiDiffExpanded = !hostApiDiffExpanded"
+            >
+              {{ hostApiDiffExpanded ? 'Thu gọn' : 'Chi tiết' }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10.5px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500/25"
+              @click="copyHostApiDiff"
+            >
+              <Check v-if="copiedHostApiDiff" class="h-3 w-3 text-emerald-500" />
+              <Copy v-else class="h-3 w-3" />
+              Copy Host API Diff (.md)
+            </button>
+          </div>
+        </div>
+
+        <div v-if="hostApiDiffExpanded" class="max-h-56 space-y-1 overflow-y-auto border-t border-slate-100 pt-2 dark:border-slate-800">
+          <div
+            v-for="d in hostApiBranchDiff.statusDrift"
+            :key="`sd-${d.platform}-${d.id}`"
+            class="flex items-center justify-between gap-2 rounded border px-2 py-1 font-mono text-[10.5px]"
+            :class="d.isHighRisk ? 'border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-950/30' : 'border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-950/20'"
+          >
+            <span class="truncate font-semibold">[{{ d.platform }}] {{ d.id }}</span>
+            <span class="shrink-0 text-[10px]">{{ d.baseStatus }} → {{ d.targetStatus }}</span>
+          </div>
+          <div
+            v-for="item in hostApiBranchDiff.onlyInBase"
+            :key="`ob-${item.id}`"
+            class="flex items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[10.5px] dark:border-slate-700 dark:bg-slate-800/60"
+          >
+            <span class="truncate">{{ item.id }}</span>
+            <span class="shrink-0 text-[10px] text-slate-500">chỉ ở {{ hostApiBranchDiff.baseBranchId }}</span>
+          </div>
+          <div
+            v-for="item in hostApiBranchDiff.onlyInTarget"
+            :key="`ot-${item.id}`"
+            class="flex items-center justify-between gap-2 rounded border border-indigo-200 bg-indigo-50/60 px-2 py-1 font-mono text-[10.5px] dark:border-indigo-500/30 dark:bg-indigo-950/20"
+          >
+            <span class="truncate">{{ item.id }}</span>
+            <span class="shrink-0 text-[10px] text-indigo-600 dark:text-indigo-300">chỉ ở {{ hostApiBranchDiff.targetBranchId }}</span>
+          </div>
         </div>
       </div>
 

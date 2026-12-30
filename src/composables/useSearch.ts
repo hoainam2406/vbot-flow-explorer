@@ -78,9 +78,13 @@ export function searchFlowNodes(
   };
 
   match(dataset.rootNode, 'Tổng quan');
-  dataset.branches.forEach((b) => match(b, 'Chức năng lớn'));
+  dataset.branches.forEach((b) => {
+    match(b, 'Chức năng lớn');
+  });
   for (const sub of Object.values(dataset.subtreesByParentId)) {
-    sub.nodes.forEach((n) => match(n, sub.title));
+    sub.nodes.forEach((n) => {
+      match(n, sub.title);
+    });
   }
   return hits.slice(0, 20);
 }

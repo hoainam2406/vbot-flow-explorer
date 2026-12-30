@@ -434,7 +434,7 @@
         "tech": "Gồm Quản lý Dự án/Hotline mặc định (AccountProjectVC/MenuActivity), QR Code (SPQRCode/ZXing), Cài đặt & Bảo mật (3 ngôn ngữ vi/en/my), Quyền OS (AskPermission/PermissionActivity), Thông báo đẩy & Telemetry."
       },
       "techDetail": {
-        "platformDiffNote": "Cả iOS & Android hỗ trợ đủ 3 ngôn ngữ (vi, en, my); Android có NightMode (theme_changed) và định tuyến Push đủ type 1..9 còn iOS ép Light Mode, có Xóa tài khoản & chọn Kiểu gọi mặc định (SetTypeCallVC).",
+        "platformDiffNote": "Cả iOS & Android hỗ trợ đủ 3 ngôn ngữ (vi, en, my); Android có NightMode (theme_changed) và định tuyến Push đủ type 1..9 còn iOS ép Light Mode, có Chọn kiểu gọi mặc định (SetTypeCallVC) và Xóa tài khoản (yêu cầu đặc thù iOS).",
         "codeRefs": [
           "VBot/Controller/NewController/ProjectAccount/AccountProjectViewController.swift",
           "VBot/Controller/NewController/Notification/ListNotificationViewController.swift",
@@ -467,8 +467,8 @@
           "sameLogic": false,
           "sameOutcome": false,
           "needsFix": "consider",
-          "explanation": "Nhiều tính năng hệ thống lệch nhau theo chiều ngược: Android có Dark Mode, xem gói cước, xóa từng thông báo và Push deep-link đầy đủ; trong khi iOS có màn Xóa tài khoản và Chọn kiểu gọi mặc định mà Android không có.",
-          "recommendation": "Rà soát danh sách chi tiết từng mục con (Dark Mode, SetTypeCall, DeleteAccount, Push routing) để lên backlog đồng bộ theo ưu tiên PO.",
+          "explanation": "Nhiều tính năng hệ thống lệch nhau theo chiều ngược: Android có Dark Mode, xem gói cước, xóa từng thông báo và Push deep-link đầy đủ; trong khi iOS có Chọn kiểu gọi mặc định mà Android không có (riêng Xóa tài khoản là yêu cầu đặc thù của iOS, không cần đồng bộ sang Android).",
+          "recommendation": "Rà soát danh sách chi tiết từng mục con (Dark Mode, SetTypeCall, Push routing, Gói cước) để lên backlog đồng bộ theo ưu tiên PO (không cần đưa DeleteAccount vào backlog Android).",
           "fixTarget": "both"
         }
       }

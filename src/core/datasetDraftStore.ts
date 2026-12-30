@@ -1,6 +1,6 @@
 // src/core/datasetDraftStore.ts
 import { z } from 'zod';
-import { findNodeById, getNodeDisplayLabel } from './graphEngine';
+import { findNodeById, getNodeDisplayLabel } from './graphEngine.ts';
 import {
   FlowEdgeDataSchema,
   FlowNodeDataSchema,
@@ -12,8 +12,8 @@ import {
   type MergedFlowDataset,
   type Scenario,
   type SubtreeDefinition,
-} from '../data/schema';
-import { validateDataset } from '../data/validateDataset';
+} from '../data/schema.ts';
+import { validateDataset } from '../data/validateDataset.ts';
 
 export const DRAFT_PATCHES_STORAGE_KEY = 'vbot-flow:draft-patches:v1';
 

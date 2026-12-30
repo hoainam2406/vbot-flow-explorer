@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   AlertTriangle,
   BookOpen,
@@ -16,6 +16,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-vue-next';
+import { draftMissingCodebaseEntries, type SkippedCodebaseDraft } from '../core/codebaseAutoDraft';
 import {
   CODEBASE_DOMAIN_LABELS,
   CODEBASE_PLATFORM_LABELS,
@@ -45,6 +46,9 @@ const props = defineProps<{
   scanReport: CodebaseScanReport | null;
   scanning: boolean;
   scanError: string;
+  initialViewMode?: 'files' | 'unclassified' | 'playbooks';
+  initialFileId?: string;
+  initialPlaybookId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -60,13 +64,55 @@ const emit = defineEmits<{
     },
   ];
   applyMovedPath: [fileId: string, newPath: string];
+  batchAddFiles: [entries: CodebaseFileEntry[]];
   addPlaybook: [];
   editPlaybook: [playbook: TaskPlaybook];
   openSourcePeek: [context: SourcePeekLaunchContext];
   jumpToNode: [nodeId: string];
+  viewModeChange: [mode: 'files' | 'unclassified' | 'playbooks'];
+  selectFile: [fileId: string];
+  selectPlaybook: [playbookId: string];
 }>();
 
-const viewMode = ref<'files' | 'unclassified' | 'playbooks'>('files');
+const viewMode = ref<'files' | 'unclassified' | 'playbooks'>(
+  props.initialViewMode ?? (props.initialPlaybookId ? 'playbooks' : 'files'),
+);
+const selectedFileId = ref<string>(props.initialFileId ?? '');
+const selectedPlaybookId = ref<string>(props.initialPlaybookId ?? '');
+
+const setViewMode = (mode: 'files' | 'unclassified' | 'playbooks') => {
+  viewMode.value = mode;
+  emit('viewModeChange', mode);
+};
+
+const handleSelectFile = (fileId: string) => {
+  selectedFileId.value = fileId;
+  emit('selectFile', fileId);
+};
+
+const handleSelectPlaybook = (playbookId: string) => {
+  selectedPlaybookId.value = playbookId;
+  emit('selectPlaybook', playbookId);
+};
+
+watch(
+  () => [props.initialViewMode, props.initialFileId, props.initialPlaybookId] as const,
+  ([nextMode, nextFileId, nextPlaybookId]) => {
+    if (nextMode) {
+      viewMode.value = nextMode;
+    } else if (nextPlaybookId) {
+      viewMode.value = 'playbooks';
+    } else if (nextFileId) {
+      viewMode.value = 'files';
+    }
+    if (nextFileId !== undefined) {
+      selectedFileId.value = nextFileId;
+    }
+    if (nextPlaybookId !== undefined) {
+      selectedPlaybookId.value = nextPlaybookId;
+    }
+  },
+);
 const searchQuery = ref('');
 const filterLayerId = ref<string>('all');
 const filterPlatform = ref<string>('all');
@@ -165,6 +211,55 @@ function classifyFromFlowRecord(rec: FlowCodeRefRecord) {
   });
 }
 
+// Auto-draft missing codeRefs preview state
+const autoDraftPreviewOpen = ref(false);
+const autoDraftCandidates = ref<CodebaseFileEntry[]>([]);
+const autoDraftSkipped = ref<SkippedCodebaseDraft[]>([]);
+const autoDraftSelectedIds = ref<Record<string, boolean>>({});
+
+const selectedAutoDraftEntries = computed(() =>
+  autoDraftCandidates.value.filter((entry) => autoDraftSelectedIds.value[entry.id]),
+);
+
+const openAutoDraftPreview = () => {
+  const res = draftMissingCodebaseEntries({
+    uncoveredRefs: filteredUnclassified.value,
+    registry: props.registry,
+    scanReport: props.scanReport,
+  });
+  autoDraftCandidates.value = res.entries;
+  autoDraftSkipped.value = res.skipped;
+  const selected: Record<string, boolean> = {};
+  for (const entry of res.entries) {
+    selected[entry.id] = true;
+  }
+  autoDraftSelectedIds.value = selected;
+  autoDraftPreviewOpen.value = true;
+};
+
+const closeAutoDraftPreview = () => {
+  autoDraftPreviewOpen.value = false;
+  autoDraftCandidates.value = [];
+  autoDraftSkipped.value = [];
+  autoDraftSelectedIds.value = {};
+};
+
+const confirmAutoDraftBatch = () => {
+  const chosen = selectedAutoDraftEntries.value;
+  if (chosen.length === 0) return;
+  emit('batchAddFiles', chosen);
+  closeAutoDraftPreview();
+};
+
+watch(
+  () => [props.registry, viewMode.value, filterPlatform.value] as const,
+  () => {
+    if (autoDraftPreviewOpen.value) {
+      closeAutoDraftPreview();
+    }
+  },
+);
+
 function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | undefined {
   if (platform === 'ios' || platform === 'sdk_ios') return 'ios';
   if (platform === 'android' || platform === 'sdk_android') return 'android';
@@ -262,7 +357,7 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
               ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
           "
-          @click="viewMode = 'files'"
+          @click="setViewMode('files')"
         >
           Files đã chuẩn hóa ({{ props.registry.files.length }})
         </button>
@@ -274,7 +369,7 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
               ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
           "
-          @click="viewMode = 'unclassified'"
+          @click="setViewMode('unclassified')"
         >
           Chưa chuẩn hóa từ Flow ({{ props.coverage.flowUnclassifiedCount }})
         </button>
@@ -286,7 +381,7 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
               ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
           "
-          @click="viewMode = 'playbooks'"
+          @click="setViewMode('playbooks')"
         >
           Task Playbooks ({{ props.registry.playbooks.length }})
         </button>
@@ -494,7 +589,13 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
       <article
         v-for="file in filteredFiles"
         :key="file.id"
-        class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/75"
+        class="flex cursor-pointer flex-col justify-between gap-3 rounded-xl border bg-white p-4 shadow-2xs transition dark:bg-slate-900/75"
+        :class="
+          selectedFileId === file.id
+            ? 'border-indigo-500 ring-2 ring-indigo-500/20 dark:border-cyan-400 dark:ring-cyan-400/20'
+            : 'border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700'
+        "
+        @click="handleSelectFile(file.id)"
       >
         <div class="space-y-2">
           <div class="flex flex-wrap items-start justify-between gap-2">
@@ -546,7 +647,7 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
                 type="button"
                 class="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 title="Chỉnh sửa file"
-                @click="emit('editFile', file)"
+                @click="handleSelectFile(file.id); emit('editFile', file)"
               >
                 <Pencil class="h-3.5 w-3.5" />
               </button>
@@ -612,6 +713,111 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
     <!-- Unclassified Flow Refs View -->
     <div v-else-if="viewMode === 'unclassified'" class="space-y-2.5">
       <div
+        v-if="filteredUnclassified.length > 0"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 dark:border-cyan-500/35 dark:bg-cyan-500/10"
+      >
+        <div class="text-xs text-indigo-900 dark:text-cyan-100">
+          Có <strong>{{ filteredUnclassified.length }}</strong> codeRefs chưa chuẩn hóa theo bộ lọc hiện tại.
+        </div>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 dark:bg-cyan-600 dark:hover:bg-cyan-500"
+          @click="openAutoDraftPreview"
+        >
+          <Sparkles class="h-3.5 w-3.5" />
+          Auto-draft codeRefs chưa chuẩn hóa
+        </button>
+      </div>
+
+      <div
+        v-if="autoDraftPreviewOpen"
+        class="space-y-3 rounded-xl border border-indigo-300 bg-white p-4 shadow-sm dark:border-cyan-500/40 dark:bg-slate-900"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="text-xs font-bold text-slate-900 dark:text-white">
+              Xem trước Auto-draft ({{ selectedAutoDraftEntries.length }} / {{ autoDraftCandidates.length }} được chọn)
+            </h4>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+              Các file hợp lệ được tạo sẵn metadata theo chuẩn schema; bỏ chọn file chưa muốn thêm vào nháp.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              @click="closeAutoDraftPreview"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              :disabled="selectedAutoDraftEntries.length === 0"
+              class="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              @click="confirmAutoDraftBatch"
+            >
+              Thêm {{ selectedAutoDraftEntries.length }} file vào bản nháp Codebase
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="autoDraftSkipped.length > 0"
+          class="rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <div class="font-bold">Đã bỏ qua {{ autoDraftSkipped.length }} đường dẫn:</div>
+          <ul class="mt-1 list-disc space-y-0.5 pl-4">
+            <li v-for="(skip, idx) in autoDraftSkipped.slice(0, 10)" :key="`${skip.ref}-${idx}`">
+              <code class="font-mono">{{ skip.ref }}</code> — {{ skip.reason }}
+            </li>
+          </ul>
+        </div>
+
+        <div
+          v-if="autoDraftCandidates.length === 0"
+          class="py-3 text-center text-xs text-slate-500"
+        >
+          Không có mục mới hợp lệ để auto-draft.
+        </div>
+
+        <ul v-else class="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+          <li
+            v-for="entry in autoDraftCandidates"
+            :key="entry.id"
+            class="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/60"
+          >
+            <input
+              v-model="autoDraftSelectedIds[entry.id]"
+              type="checkbox"
+              class="mt-0.5 rounded"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white dark:bg-slate-700">
+                  {{ entry.platform }}
+                </span>
+                <span class="truncate font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  {{ entry.path }}
+                </span>
+                <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-cyan-500/15 dark:text-cyan-300">
+                  {{ entry.layerId }}
+                </span>
+                <span
+                  v-if="entry.symbols.length > 0"
+                  class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                >
+                  {{ entry.symbols.length }} symbol
+                </span>
+              </div>
+              <div class="mt-0.5 font-mono text-[10px] text-slate-500">
+                id: {{ entry.id }} · nodes: {{ entry.relatedNodeIds.length }}
+              </div>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div
         v-if="filteredUnclassified.length === 0"
         class="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center text-xs font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
       >
@@ -675,7 +881,13 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
       <article
         v-for="pb in filteredPlaybooks"
         :key="pb.id"
-        class="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/75"
+        class="flex cursor-pointer flex-col justify-between gap-3 rounded-xl border bg-white p-4 shadow-2xs transition dark:bg-slate-900/75"
+        :class="
+          selectedPlaybookId === pb.id
+            ? 'border-indigo-500 ring-2 ring-indigo-500/20 dark:border-cyan-400 dark:ring-cyan-400/20'
+            : 'border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700'
+        "
+        @click="handleSelectPlaybook(pb.id)"
       >
         <div class="space-y-2">
           <div class="flex items-start justify-between gap-2">
@@ -697,7 +909,7 @@ function resolveSourcePlatform(platform: CodebasePlatform): 'ios' | 'android' | 
               type="button"
               class="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               title="Chỉnh sửa Playbook"
-              @click="emit('editPlaybook', pb)"
+              @click="handleSelectPlaybook(pb.id); emit('editPlaybook', pb)"
             >
               <Pencil class="h-3.5 w-3.5" />
             </button>

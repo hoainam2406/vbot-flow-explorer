@@ -21,14 +21,20 @@ import {
   parseDevProfileBackupJson,
 } from '../src/core/devProfileBackup';
 import {
+  applySyncedVbotStatuses,
   collectNodeTaskBadges,
+  extractSafeVbotTaskIdFromUrl,
   extractVbotTaskKey,
+  isSafeHttpUrl,
   loadDevWorkboard,
+  saveDevWorkboard,
   updateWorkboardTaskStatus,
   upsertWorkboardTask,
+  type DevWorkboardTask,
 } from '../src/core/devWorkboardStore';
 import { togglePinNode, setNodeDevNote } from '../src/core/devWorkspacePins';
 import { saveDevWorkspaceSettings, createDefaultDevSettings } from '../src/core/workspaceSettings';
+import type { CodebaseRegistryFile } from '../src/data/codebaseSchema';
 import type { MergedFlowDataset } from '../src/data/schema';
 
 const BASE_DATASET: MergedFlowDataset = {
@@ -250,5 +256,338 @@ describe('Dev Management Suite (v4)', () => {
     togglePinNode('br-call');
     applyDevProfileBackup(parsed.backup, 'merge');
     expect(getDevProfileCountsSummary().pinnedCount).toBe(2);
+  });
+
+  it('preserves remoteTaskId, projectId, and lastSyncedAt across workboard save/load round-trip', () => {
+    const saved = upsertWorkboardTask({
+      title: 'Sync metadata round-trip',
+      key: 'API-42',
+      url: 'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/abc_123-xyz',
+      status: 'todo',
+      platform: 'both',
+      priority: 'high',
+      remoteTaskId: 'abc_123-xyz',
+      projectId: 'qlxew83kuxowkqydnksuiphl',
+      lastSyncedAt: '2026-12-25T06:00:00.000Z',
+    });
+
+    saveDevWorkboard(saved);
+    const loaded = loadDevWorkboard();
+    expect(loaded.tasks).toHaveLength(1);
+    expect(loaded.tasks[0]?.remoteTaskId).toBe('abc_123-xyz');
+    expect(loaded.tasks[0]?.projectId).toBe('qlxew83kuxowkqydnksuiphl');
+    expect(loaded.tasks[0]?.lastSyncedAt).toBe('2026-12-25T06:00:00.000Z');
+  });
+
+  it('extractSafeVbotTaskIdFromUrl extracts valid IDs and rejects malformed or unsafe URLs', () => {
+    expect(
+      extractSafeVbotTaskIdFromUrl(
+        'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/abc_123-xyz',
+      ),
+    ).toBe('abc_123-xyz');
+    expect(
+      extractSafeVbotTaskIdFromUrl(
+        'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/abc_123-xyz?foo=1',
+      ),
+    ).toBe('abc_123-xyz');
+
+    expect(extractSafeVbotTaskIdFromUrl('https://work.vpmedia.vn/task/../etc')).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl('https://work.vpmedia.vn/task/%2e%2e%2fetc')).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl('https://work.vpmedia.vn/task/ab')).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl('https://work.vpmedia.vn/task/has space id')).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl('https://work.vpmedia.vn/dashboard/VbM-832')).toBeNull();
+    expect(
+      extractSafeVbotTaskIdFromUrl(
+        'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/abc_123/comments',
+      ),
+    ).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl('javascript:alert(1)/task/abc_123')).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl('')).toBeNull();
+    expect(extractSafeVbotTaskIdFromUrl(undefined)).toBeNull();
+  });
+
+  it('upsertWorkboardTask preserves optional metadata on partial update and clears only on explicit empty string', () => {
+    const created = upsertWorkboardTask({
+      id: 'wb-preserve',
+      title: 'Original title',
+      key: 'API-42',
+      url: 'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/abc_123-xyz',
+      remoteTaskId: 'abc_123-xyz',
+      projectId: 'qlxew83kuxowkqydnksuiphl',
+      lastSyncedAt: '2026-12-25T06:00:00.000Z',
+      nodeId: 'call-survey',
+      note: 'Important note',
+      status: 'todo',
+      platform: 'ios',
+      priority: 'high',
+    });
+    expect(created.tasks).toHaveLength(1);
+
+    // Partial update omits optional fields -> preserve existing values
+    const updated = upsertWorkboardTask({
+      id: 'wb-preserve',
+      title: 'Renamed title',
+      status: 'doing',
+      platform: 'ios',
+      priority: 'high',
+    });
+    expect(updated.tasks[0]).toMatchObject({
+      id: 'wb-preserve',
+      title: 'Renamed title',
+      key: 'API-42',
+      url: 'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/abc_123-xyz',
+      remoteTaskId: 'abc_123-xyz',
+      projectId: 'qlxew83kuxowkqydnksuiphl',
+      lastSyncedAt: '2026-12-25T06:00:00.000Z',
+      nodeId: 'call-survey',
+      note: 'Important note',
+      status: 'doing',
+    });
+
+    // Explicit empty string clears that field while keeping others
+    const cleared = upsertWorkboardTask({
+      id: 'wb-preserve',
+      title: 'Renamed title',
+      note: '',
+      key: '',
+      status: 'doing',
+      platform: 'ios',
+      priority: 'high',
+    });
+    expect(cleared.tasks[0]?.note).toBeUndefined();
+    expect(cleared.tasks[0]?.key).toBeUndefined();
+    expect(cleared.tasks[0]?.remoteTaskId).toBe('abc_123-xyz');
+  });
+
+  it('isSafeHttpUrl allows http/https and blocks unsafe schemes or malformed URLs', () => {
+    expect(isSafeHttpUrl('https://work.vpmedia.vn/task/abc_123')).toBe(true);
+    expect(isSafeHttpUrl('http://localhost:5173/task/abc_123')).toBe(true);
+    expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeHttpUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(isSafeHttpUrl('ftp://work.vpmedia.vn/file')).toBe(false);
+    expect(isSafeHttpUrl('not-a-url')).toBe(false);
+    expect(isSafeHttpUrl('')).toBe(false);
+    expect(isSafeHttpUrl(undefined)).toBe(false);
+  });
+
+  it('applySyncedVbotStatuses matches by remoteTaskId or URL, skips failed items, preserves fields, and is idempotent', () => {
+    const initial: DevWorkboardTask[] = [
+      {
+        id: 'wb-1',
+        key: 'VbM-101',
+        title: 'Task by remoteTaskId',
+        status: 'todo',
+        platform: 'ios',
+        priority: 'high',
+        nodeId: 'call-survey',
+        note: 'Keep this note',
+        remoteTaskId: 'remote_task_1',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'wb-2',
+        key: 'API-202',
+        title: 'Task by URL',
+        url: 'https://work.vpmedia.vn/dashboard/workspace/ws1/project/p1/task/url_task_2?ref=flow',
+        status: 'doing',
+        platform: 'android',
+        priority: 'medium',
+        nodeId: 'br-call',
+        note: 'URL note',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 'wb-3',
+        key: 'VbM-303',
+        title: 'Task that failed sync',
+        remoteTaskId: 'failed_task_3',
+        status: 'doing',
+        platform: 'both',
+        priority: 'low',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+
+    const syncedItems = [
+      { id: 'remote_task_1', ok: true, status: 'in-review' },
+      { id: 'url_task_2', ok: true, status: 'done' },
+      { id: 'failed_task_3', ok: false, status: 'done' },
+    ];
+    const syncedAt = '2026-12-25T07:00:00.000Z';
+
+    const firstPass = applySyncedVbotStatuses(initial, syncedItems, syncedAt);
+    expect(firstPass.updatedCount).toBe(2);
+    expect(firstPass.tasks[0]).toMatchObject({
+      id: 'wb-1',
+      key: 'VbM-101',
+      status: 'review',
+      platform: 'ios',
+      priority: 'high',
+      nodeId: 'call-survey',
+      note: 'Keep this note',
+      remoteTaskId: 'remote_task_1',
+      lastSyncedAt: syncedAt,
+    });
+    expect(firstPass.tasks[1]).toMatchObject({
+      id: 'wb-2',
+      key: 'API-202',
+      status: 'done',
+      platform: 'android',
+      priority: 'medium',
+      nodeId: 'br-call',
+      note: 'URL note',
+      lastSyncedAt: syncedAt,
+    });
+    expect(firstPass.tasks[2]).toMatchObject({
+      id: 'wb-3',
+      status: 'doing',
+    });
+    expect(firstPass.tasks[2]?.lastSyncedAt).toBeUndefined();
+
+    // Idempotent on second run with same statuses
+    const secondPass = applySyncedVbotStatuses(
+      firstPass.tasks,
+      syncedItems,
+      '2026-12-25T08:00:00.000Z',
+    );
+    expect(secondPass.updatedCount).toBe(0);
+    expect(secondPass.tasks).toEqual(firstPass.tasks);
+  });
+
+  it('computes mediaCoverage and codebaseCoverage in buildDevDashboardSummary and exports them in Markdown', () => {
+    const datasetWithMediaAndRefs: MergedFlowDataset = {
+      ...NEXT_DATASET,
+      subtreesByParentId: {
+        'br-call': {
+          ...NEXT_DATASET.subtreesByParentId['br-call']!,
+          nodes: [
+            {
+              ...NEXT_DATASET.subtreesByParentId['br-call']!.nodes[0]!,
+              media: [
+                {
+                  type: 'image',
+                  src: '/media/call-survey-ok.png',
+                  caption: 'Màn khảo sát',
+                },
+                {
+                  type: 'image',
+                  src: '/media/call-survey-missing.png',
+                  caption: 'Ảnh chưa chụp',
+                },
+              ],
+            },
+            {
+              id: 'call-dtmf-log',
+              label: 'Ghi log DTMF',
+              kind: 'process',
+              audience: 'tech',
+              summary: { overview: 'Log DTMF' },
+              techDetail: {
+                codeRefs: ['VBot-iOS/Call/Dtmf.swift', 'VBot-Android/Dtmf.kt'],
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const registry: CodebaseRegistryFile = {
+      schemaVersion: '1.0',
+      updatedAt: '2026-12-25',
+      layers: [
+        {
+          id: 'service_api',
+          name: 'Service',
+          description: 'Service layer',
+          order: 1,
+          color: 'cyan',
+        },
+      ],
+      files: [
+        {
+          id: 'ios-survey',
+          platform: 'ios',
+          path: 'VBot-iOS/Call/Survey.swift',
+          layerId: 'service_api',
+          domain: 'calling',
+          criticality: 'normal',
+          responsibility: 'Survey iOS',
+          whenToEdit: 'Survey UI',
+          symbols: [],
+          counterpartFileIds: [],
+          dependsOnFileIds: [],
+          pitfalls: [],
+          relatedNodeIds: ['call-survey'],
+          relatedSdkIds: [],
+        },
+        {
+          id: 'and-survey',
+          platform: 'android',
+          path: 'VBot-Android/CallSurvey.kt',
+          layerId: 'service_api',
+          domain: 'calling',
+          criticality: 'normal',
+          responsibility: 'Survey Android',
+          whenToEdit: 'Survey UI',
+          symbols: [],
+          counterpartFileIds: [],
+          dependsOnFileIds: [],
+          pitfalls: [],
+          relatedNodeIds: ['call-survey'],
+          relatedSdkIds: [],
+        },
+        {
+          id: 'ios-dtmf',
+          platform: 'ios',
+          path: 'VBot-iOS/Call/Dtmf.swift',
+          layerId: 'service_api',
+          domain: 'calling',
+          criticality: 'normal',
+          responsibility: 'DTMF iOS',
+          whenToEdit: 'DTMF',
+          symbols: [],
+          counterpartFileIds: [],
+          dependsOnFileIds: [],
+          pitfalls: [],
+          relatedNodeIds: ['call-dtmf-log'],
+          relatedSdkIds: [],
+        },
+      ],
+      playbooks: [],
+    };
+
+    const summary = buildDevDashboardSummary(datasetWithMediaAndRefs, {
+      existingMediaPaths: ['media/call-survey-ok.png'],
+      codebaseRegistry: registry,
+      referenceDate: '2026-11-27',
+    });
+
+    expect(summary.mediaCoverage.present).toBe(1);
+    expect(summary.mediaCoverage.total).toBe(2);
+    expect(summary.mediaCoverage.missing).toBe(1);
+    expect(summary.mediaCoverage.percent).toBe(50);
+    expect(summary.mediaCoverage.missingItems).toHaveLength(1);
+    expect(summary.mediaCoverage.missingItems[0]?.src).toBe('/media/call-survey-missing.png');
+
+    expect(summary.codebaseCoverage).toEqual({
+      covered: 3,
+      total: 4,
+      percent: 75,
+      iosCovered: 2,
+      iosTotal: 2,
+      androidCovered: 1,
+      androidTotal: 2,
+    });
+
+    const md = exportDevDashboardMarkdown(summary);
+    expect(md).toContain('50%');
+    expect(md).toContain('1/2');
+    expect(md).toContain('75%');
+    expect(md).toContain('3/4');
+    expect(md).toContain('iOS 2/2');
+    expect(md).toContain('Android 1/2');
   });
 });

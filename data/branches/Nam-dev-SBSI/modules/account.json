@@ -112,7 +112,7 @@
             "tech": "Cả iOS & Android hỗ trợ đủ 3 ngôn ngữ (vi, en, my) qua POST /api/User/ChangeLanguage; Android có thêm NightModeBottomSheet (phát theme_changed xuống Mini App) và AutoExtend gói cước, còn iOS có thêm màn hình DeleteAccountViewController."
           },
           "techDetail": {
-            "platformDiffNote": "1) Cả 2 HĐH đều hỗ trợ 3 ngôn ngữ (vi-VN, en-US, my-MM). 2) iOS ép cứng UIUserInterfaceStyle=Light trong Info.plist, còn Android hỗ trợ Sáng/Tối/Hệ thống (NightModeBottomSheet). 3) iOS có DeleteAccountViewController (android không có UI xóa tài khoản server). 4) Cả 2 đang tạm comment nút mở Cài đặt 2FA.",
+            "platformDiffNote": "1) Cả 2 HĐH đều hỗ trợ 3 ngôn ngữ (vi-VN, en-US, my-MM). 2) iOS ép cứng UIUserInterfaceStyle=Light trong Info.plist, còn Android hỗ trợ Sáng/Tối/Hệ thống (NightModeBottomSheet). 3) iOS có DeleteAccountViewController theo yêu cầu đặc thù của iOS (Android không cần UI xóa tài khoản server). 4) Cả 2 đang tạm comment nút mở Cài đặt 2FA.",
             "codeRefs": [
               "VBot/Controller/NewController/Account/qAppSettingViewController.swift",
               "VBot/Controller/NewController/Account/LanguageViewController.swift",
@@ -135,9 +135,9 @@
               "sameLogic": false,
               "sameOutcome": false,
               "needsFix": "consider",
-              "explanation": "3 ngôn ngữ (vi/en/my) và việc ẩn nút 2FA đã khớp, nhưng iOS thiếu Dark Mode (bị khóa Light) trong khi Android lại thiếu Xóa tài khoản server và có thêm phần Gói cước.",
-              "recommendation": "Lập kế hoạch đồng bộ 3 hạng mục lớn trên Cài đặt tài khoản: Dark Mode cho iOS, Delete Account cho Android và hiển thị Gói cước trên iOS.",
-              "fixTarget": "both"
+              "explanation": "3 ngôn ngữ (vi/en/my) và việc ẩn nút 2FA đã khớp; riêng Xóa tài khoản là yêu cầu đặc thù của iOS nên không tính là thiếu sót bên Android. Điểm lệch còn lại là iOS chưa có Dark Mode (bị khóa Light) và chưa hiển thị phần Gói cước như Android.",
+              "recommendation": "Cân nhắc đồng bộ 2 hạng mục còn thiếu trên iOS: Dark Mode và hiển thị Gói cước (không cần làm Delete Account trên Android).",
+              "fixTarget": "ios"
             }
           }
         },
@@ -231,14 +231,16 @@
           "audience": "tech",
           "summary": {
             "overview": "Tự động kiểm tra phiên bản mới trên App Store và ghi nhận các chỉ số vận hành để đảm bảo độ ổn định ứng dụng.",
-            "tech": "VPMAppUpdater kiểm tra iTunes Lookup (cooldown 24h) rồi gọi GET /api/config/versionStateNew?platform=VersionIOS kiểm tra force-update; TelemetryManager dùng OpenTelemetry SDK + Firebase Remote Config trên cả 2 HĐH."
+            "tech": "VPMAppUpdater kiểm tra iTunes Lookup (cooldown 24h) rồi gọi GET /api/config/versionStateNew?platform=VersionIOS kiểm tra force-update; TelemetryManager dùng OpenTelemetry SDK + Firebase Remote Config trên cả 2 HĐH. VbM-918: đã bật lại AgentClientInfoManager gửi lên POST /api/module-analytics/project/agents/client-info kèm header X-VBot-Project và module token ANALYTICS."
           },
           "techDetail": {
             "platformDiffNote": "1) Updater: iOS VPMAppUpdater chạy iTunes Lookup (cooldown 24h) sau đó gọi GET /api/config/versionStateNew?platform=VersionIOS lấy cờ required (force-update); Android MainActivity gọi api/config/versionStateNew?platform=VersionAndroid (CheckForUpdateActivity đã comment out 100%). 2) Telemetry: CẢ iOS (TelemetryManager.swift, gRPC OTLP -> logs-sandbox.vbot.vn:443) và Android (TelemetryManager.kt) đều chạy OpenTelemetry SDK + Firebase Remote Config; điểm riêng Android là TelemetryTimberTree và MainActivity.checkLog() upload CSV qua POST api/Extend/AddLogs.",
             "codeRefs": [
               "VBot/Service/VPMAppUpdater.swift",
               "VBot/Service/API/Endpoints/APIService+System.swift",
-              "VBot/Service/TelemetryManager.swift"
+              "VBot/Service/TelemetryManager.swift",
+              "VBot/Service/AgentClientInfoManager.swift",
+              "VBot/Service/API/Endpoints/APIService+Analytics.swift"
             ],
             "byPlatform": {
               "ios": {
@@ -261,7 +263,10 @@
                 ],
                 "codeRefs": [
                   "VBot-Android/vbotphonesdk/src/main/java/com/vpmedia/vbotphonesdk/telemetry/TelemetryManager.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/main/MainActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/AgentClientInfoManager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/AnalyticsApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/ModuleTokenInterceptor.kt"
                 ]
               }
             },
@@ -274,7 +279,14 @@
               "explanation": "Cả 2 bên đều dùng versionStateNew check force-update và đều tích hợp OpenTelemetry SDK + Firebase Remote Config; điểm khác chỉ ở iTunes Lookup của Apple App Store và Timber CSV log trên Android.",
               "recommendation": "Không cần sửa — sự khác biệt hợp lý theo kho ứng dụng & công cụ log của từng OS.",
               "fixTarget": "none"
-            }
+            },
+            "apisOrEvents": [
+              "POST /api/module-analytics/project/agents/client-info (ANALYTICS token + X-VBot-Project)"
+            ]
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         }
       ],
@@ -301,7 +313,7 @@
           "audience": "all",
           "summary": {
             "overview": "Chuyển qua lại giữa các Dự án doanh nghiệp đang tham gia; nếu dự án hoặc thành viên hết hạn sẽ chặn truy cập và yêu cầu chọn dự án khác. Tự động reset và tải lại trạng thái làm việc theo dự án mới.",
-            "tech": "Gọi GET /api/project/Select; iOS giải phóng VbMa.shared.logout() + TokenManager.savePrjCode gọi VbUserStateHolder.shared.onProjectChanged(project.Code) (hủy Auto-Resume timer, xóa snapshot dự án cũ & sync GET api/project/get-state) + phát Notifications.projectDidChange + reload RootVC; Android gọi VbUserStateHolder.onProjectChanged() + MiniAppHelper.invalidateSession() + xóa sạch Realm cache + finishAffinity() khởi chạy lại MainActivity."
+            "tech": "Gọi GET /api/project/Select; iOS giải phóng VbMa.shared.logout() + TokenManager.savePrjCode gọi VbUserStateHolder.shared.onProjectChanged(project.Code) (hủy Auto-Resume timer, xóa snapshot dự án cũ & sync GET api/project/get-state) + phát Notifications.projectDidChange + reload RootVC; Android gọi VbUserStateHolder.onProjectChanged() + MiniAppHelper.invalidateSession() + xóa sạch Realm cache + finishAffinity() khởi chạy lại MainActivity. Khi đổi dự án: reset/nạp lại DefaultUserStateStore (VbM-881), đóng cầu nối UserStatusMiniAppBridge, đồng thời làm mới CallableHotlineStore, ContactConfigStore và CallAutomationConfigStore."
           },
           "techDetail": {
             "platformDiffNote": "Android có bước MenuActivity kiểm tra GET api/project/getStatusProject (2/3/4 ép quay về ProjectActivity); khi chọn project khác nhau 2 HĐH đều dọn session Mini App, cache local và gọi VbUserStateHolder.onProjectChanged để tránh rò rỉ lý do/giờ hẹn giữa các dự án.",
@@ -314,7 +326,12 @@
             "codeRefs": [
               "VBot/Controller/NewController/ProjectAccount/qListProjectViewController.swift",
               "VBot/Service/TokenManager.swift",
-              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift"
+              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift",
+              "VBot/Service/DefaultUserStateStore.swift",
+              "VBot/Service/UserStatusMiniAppBridge.swift",
+              "VBot/Service/CallableHotlineStore.swift",
+              "VBot/Service/ContactConfigStore.swift",
+              "VBot/Service/Automation/CallAutomationConfigStore.swift"
             ],
             "byPlatform": {
               "android": {
@@ -322,7 +339,12 @@
                 "codeRefs": [
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/project/ProjectActivity.kt",
                   "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/menuleft/MenuActivity.kt",
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/DefaultUserStateStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/CallableHotlineStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/ContactConfigStore.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationConfigStore.kt"
                 ]
               }
             },
@@ -339,7 +361,11 @@
           },
           "relatedNodeIds": [
             "hotline-project"
-          ]
+          ],
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
+          }
         },
         {
           "id": "prj-create",
@@ -811,7 +837,7 @@
           "audience": "all",
           "summary": {
             "overview": "Chuyển đổi ngôn ngữ hiển thị toàn ứng dụng (Tiếng Việt, Tiếng Anh, Tiếng Myanmar); trên Android hỗ trợ thêm giao diện Sáng / Tối / Theo hệ thống.",
-            "tech": "Cả iOS (AppLocale) và Android đều có 3 ngôn ngữ & đồng bộ POST /api/User/ChangeLanguage; Android có NightModeBottomSheet phát theme_changed xuống Mini App, còn iOS khóa UIUserInterfaceStyle=Light."
+            "tech": "Cả iOS (AppLocale) và Android đều có 3 ngôn ngữ & đồng bộ POST /api/User/ChangeLanguage; Android có NightModeBottomSheet phát theme_changed xuống Mini App, còn iOS khóa UIUserInterfaceStyle=Light. GET /api/config/rules truyền tham số ngôn ngữ hiện tại (vi/en/my); iOS bổ sung đa ngôn ngữ mô tả quyền hệ thống trong InfoPlist.xcstrings."
           },
           "techDetail": {
             "platformDiffNote": "iOS ép cứng UIUserInterfaceStyle=Light trong Info.plist nên không có Dark Mode; Android có NightModeBottomSheet (System/Sáng/Tối) đồng bộ theme_changed xuống ContactForwardFragment và UserContactsFragment.",
@@ -820,7 +846,8 @@
             ],
             "codeRefs": [
               "VBot/Controller/NewController/Account/LanguageViewController.swift",
-              "VBot/Controller/NewController/Account/qNormalSettingViewController.swift"
+              "VBot/Controller/NewController/Account/qNormalSettingViewController.swift",
+              "VBot/Service/Localization/InfoPlist.xcstrings"
             ],
             "byPlatform": {
               "android": {
@@ -842,6 +869,10 @@
               "recommendation": "Cân nhắc kế hoạch mở hỗ trợ Dark Mode trên iOS nếu muốn thống nhất trải nghiệm giao diện Sáng/Tối giữa 2 hệ điều hành.",
               "fixTarget": "ios"
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {
@@ -870,13 +901,13 @@
             ],
             "parityAssessment": {
               "code": "ACC-12",
-              "verdict": "action_needed",
+              "verdict": "os_impl_only",
               "sameLogic": false,
               "sameOutcome": false,
-              "needsFix": "yes",
-              "explanation": "Tính năng Xóa tài khoản hiện chỉ có trên iOS và đang có dấu hiệu dang dở: ô nhập mật khẩu bị comment out khỏi DeleteAccountViewController khiến request POST /api/User/deleteAccount gửi hash mật khẩu rỗng; Android chưa có màn này.",
-              "recommendation": "Cần xác nhận với Backend/PO xem API deleteAccount có bắt buộc mật khẩu không để mở lại ô nhập trên iOS, và chốt kế hoạch làm UI xóa tài khoản trên Android (đặc biệt để đáp ứng chính sách store).",
-              "fixTarget": "both"
+              "needsFix": "no",
+              "explanation": "Tính năng Xóa tài khoản trong ứng dụng (DeleteAccountViewController -> POST /api/User/deleteAccount) là yêu cầu đặc thù riêng của iOS / Apple App Store; Android không cần màn hình tương ứng. (Ghi chú kỹ thuật trên iOS: ô nhập mật khẩu hiện được comment out khỏi layout nên gửi hash rỗng.)",
+              "recommendation": "Không cần sửa hay đồng bộ sang Android — đây là yêu cầu đặc thù chỉ áp dụng cho iOS.",
+              "fixTarget": "none"
             }
           }
         },
@@ -888,7 +919,7 @@
           "audience": "all",
           "summary": {
             "overview": "Xem tài liệu hướng dẫn, điều khoản sử dụng, gửi tệp nhật ký lỗi hỗ trợ kỹ thuật và đăng xuất an toàn (tự ngắt mọi cuộc gọi đang diễn ra, hủy timer trạng thái dự án).",
-            "tech": "Mở hướng dẫn/chính sách qua GET /api/config/manual & /api/config/rules; đăng xuất ngắt toàn bộ cuộc gọi/PiP, dọn Mini App SDK, VbUserStateHolder.resetOnLogout() / clear() (hủy autoResumeTimer, pendingAck & snapshot), upload log, gọi POST /api/User/logout2 và ngắt WebSocket."
+            "tech": "Mở hướng dẫn/chính sách qua GET /api/config/manual & /api/config/rules; đăng xuất ngắt toàn bộ cuộc gọi/PiP, dọn Mini App SDK, VbUserStateHolder.resetOnLogout() / clear() (hủy autoResumeTimer, pendingAck & snapshot), upload log, gọi POST /api/User/logout2 và ngắt WebSocket. Android SettingActivity ẩn mục quản lý tài khoản cũ (commit 02a302a5)."
           },
           "techDetail": {
             "apisOrEvents": [
@@ -913,6 +944,10 @@
                 ]
               }
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         }
       ],
@@ -1004,23 +1039,33 @@
           "audience": "tech",
           "summary": {
             "overview": "Tự động đồng bộ trạng thái các quyền trên thiết bị về máy chủ để đội ngũ hỗ trợ dễ chẩn đoán sự cố cuộc gọi.",
-            "tech": "iOS gọi sau khi đóng AskPermissionViewController trong NewMainTabBarVC; Android gọi AddInfoDeviceViewModel trong AllPermissionActivity.onStop()."
+            "tech": "iOS gọi sau khi đóng AskPermissionViewController trong NewMainTabBarVC; Android gọi AddInfoDeviceViewModel trong AllPermissionActivity.onStop(). VbM-918: đã bật lại AgentClientInfoManager gửi lên POST /api/module-analytics/project/agents/client-info kèm header X-VBot-Project và module token ANALYTICS."
           },
           "techDetail": {
             "apisOrEvents": [
-              "POST /api/User/AddInfoDevice"
+              "POST /api/User/AddInfoDevice",
+              "POST /api/module-analytics/project/agents/client-info (ANALYTICS token + X-VBot-Project)"
             ],
             "codeRefs": [
-              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift"
+              "VBot/Controller/NewController/Main/NewMainTabBarViewController.swift",
+              "VBot/Service/AgentClientInfoManager.swift",
+              "VBot/Service/API/Endpoints/APIService+Analytics.swift"
             ],
             "byPlatform": {
               "android": {
                 "summary": "AllPermissionActivity.onStop() tổng hợp trạng thái quyền và gửi AddInfoDeviceViewModel.",
                 "codeRefs": [
-                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/account/AllPermissionActivity.kt"
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/ui/account/AllPermissionActivity.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/AgentClientInfoManager.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/AnalyticsApiService.kt",
+                  "VBot-Android/app/src/main/java/com/vpmedia/vbot/domain/api/ModuleTokenInterceptor.kt"
                 ]
               }
             }
+          },
+          "meta": {
+            "status": "stable",
+            "lastVerifiedAt": "2026-12-25"
           }
         },
         {

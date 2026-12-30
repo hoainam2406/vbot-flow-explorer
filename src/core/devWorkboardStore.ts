@@ -1,8 +1,10 @@
 // src/core/devWorkboardStore.ts
 import { z } from 'zod';
 import type { FlowNodeData, MergedFlowDataset } from '../data/schema';
+import { mapVbotWorkStatusToWorkboard } from './vbotWorkCatalog';
 
 export const DEV_WORKBOARD_STORAGE_KEY = 'vbot-flow:dev-workboard:v1';
+export const SAFE_VBOT_TASK_ID_RE = /^[a-zA-Z0-9_-]{4,64}$/;
 
 export const WorkboardStatusSchema = z.enum(['todo', 'doing', 'review', 'done']);
 export const WorkboardPlatformSchema = z.enum(['ios', 'android', 'both']);
@@ -17,6 +19,9 @@ export const DevWorkboardTaskSchema = z.object({
   key: z.string().optional(),
   title: z.string().min(1),
   url: z.string().optional(),
+  remoteTaskId: z.string().optional(),
+  projectId: z.string().optional(),
+  lastSyncedAt: z.string().optional(),
   status: WorkboardStatusSchema.default('todo'),
   platform: WorkboardPlatformSchema.default('both'),
   priority: WorkboardPrioritySchema.default('medium'),
@@ -49,6 +54,69 @@ export function extractVbotTaskKey(textOrUrl: string | undefined): string | null
   return m?.[1] ?? null;
 }
 
+export function isSafeHttpUrl(raw?: string): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function extractSafeVbotTaskIdFromUrl(rawUrl?: string): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const match = /\/task\/([^/?#]+)\/?$/.exec(parsed.pathname);
+    const segment = match?.[1];
+    if (!segment) return null;
+    const decoded = decodeURIComponent(segment);
+    return SAFE_VBOT_TASK_ID_RE.test(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+export function applySyncedVbotStatuses(
+  tasks: readonly DevWorkboardTask[],
+  syncedItems: readonly { id: string; ok: boolean; status?: string }[],
+  syncedAtIso = new Date().toISOString(),
+): { tasks: DevWorkboardTask[]; updatedCount: number } {
+  const syncedById = new Map<string, { id: string; ok: boolean; status?: string }>();
+  for (const item of syncedItems) {
+    if (!item.ok || !item.id) continue;
+    syncedById.set(item.id, item);
+  }
+
+  let updatedCount = 0;
+  const nextTasks = tasks.map((task) => {
+    const candidateId =
+      (task.remoteTaskId && SAFE_VBOT_TASK_ID_RE.test(task.remoteTaskId)
+        ? task.remoteTaskId
+        : null) ?? extractSafeVbotTaskIdFromUrl(task.url);
+    if (!candidateId) return task;
+    const synced = syncedById.get(candidateId);
+    if (!synced || !synced.ok || !synced.status) return task;
+    const mappedStatus = mapVbotWorkStatusToWorkboard(synced.status);
+    if (mappedStatus === task.status) return task;
+    updatedCount += 1;
+    return {
+      ...task,
+      status: mappedStatus,
+      lastSyncedAt: syncedAtIso,
+      updatedAt: syncedAtIso,
+    };
+  });
+
+  return { tasks: nextTasks, updatedCount };
+}
+
 export function createEmptyWorkboardState(): DevWorkboardState {
   return { tasks: [], updatedAt: 0 };
 }
@@ -73,7 +141,11 @@ export function saveDevWorkboard(state: DevWorkboardState): DevWorkboardState {
     updatedAt: Date.now(),
   };
   if (typeof window !== 'undefined' && window.localStorage) {
-    window.localStorage.setItem(DEV_WORKBOARD_STORAGE_KEY, JSON.stringify(next));
+    try {
+      window.localStorage.setItem(DEV_WORKBOARD_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota or private mode errors.
+    }
   }
   return next;
 }
@@ -86,29 +158,49 @@ export function upsertWorkboardTask(
 ): DevWorkboardState {
   const current = loadDevWorkboard();
   const now = new Date().toISOString();
-  const derivedKey =
-    input.key?.trim() ||
-    extractVbotTaskKey(input.url) ||
-    extractVbotTaskKey(input.title) ||
-    undefined;
 
   const taskId = input.id?.trim() || `wb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const existingIdx = current.tasks.findIndex((t) => t.id === taskId);
+  const existing = existingIdx >= 0 ? current.tasks[existingIdx] : undefined;
+
+  const mergeOptional = (
+    incoming: string | undefined,
+    prev: string | undefined,
+  ): string | undefined => {
+    if (incoming === undefined) return prev;
+    const trimmed = incoming.trim();
+    return trimmed ? trimmed : undefined;
+  };
+
+  const derivedKey =
+    input.key === undefined
+      ? (existing?.key ||
+        extractVbotTaskKey(input.url) ||
+        extractVbotTaskKey(input.title) ||
+        undefined)
+      : (input.key.trim() || undefined);
+
+  const nextUrl = mergeOptional(input.url, existing?.url);
+  const nextRemoteTaskId = mergeOptional(input.remoteTaskId, existing?.remoteTaskId);
+  const nextProjectId = mergeOptional(input.projectId, existing?.projectId);
+  const nextLastSyncedAt = mergeOptional(input.lastSyncedAt, existing?.lastSyncedAt);
+  const nextNodeId = mergeOptional(input.nodeId, existing?.nodeId);
+  const nextNote = mergeOptional(input.note, existing?.note);
 
   const normalized: DevWorkboardTask = {
     id: taskId,
     ...(derivedKey ? { key: derivedKey } : {}),
     title: input.title.trim(),
-    ...(input.url?.trim() ? { url: input.url.trim() } : {}),
+    ...(nextUrl ? { url: nextUrl } : {}),
+    ...(nextRemoteTaskId ? { remoteTaskId: nextRemoteTaskId } : {}),
+    ...(nextProjectId ? { projectId: nextProjectId } : {}),
+    ...(nextLastSyncedAt ? { lastSyncedAt: nextLastSyncedAt } : {}),
     status: input.status,
     platform: input.platform,
     priority: input.priority,
-    ...(input.nodeId?.trim() ? { nodeId: input.nodeId.trim() } : {}),
-    ...(input.note?.trim() ? { note: input.note.trim() } : {}),
-    createdAt:
-      existingIdx >= 0
-        ? current.tasks[existingIdx]!.createdAt || now
-        : input.createdAt || now,
+    ...(nextNodeId ? { nodeId: nextNodeId } : {}),
+    ...(nextNote ? { note: nextNote } : {}),
+    createdAt: existing ? existing.createdAt || now : input.createdAt || now,
     updatedAt: now,
   };
 

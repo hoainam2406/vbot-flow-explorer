@@ -6,12 +6,15 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileCode2,
   Focus,
   GitBranch,
   GitCompare,
   Loader2,
   Network,
+  Package,
   Search,
+  Send,
   Settings,
   Workflow,
   X,
@@ -20,6 +23,11 @@ import { FLOW_EXPLORER_KEY } from '../composables/useFlowExplorer';
 import { useToast } from '../composables/useToast';
 import { copyTextToClipboard } from '../core/downloadHelper';
 import { extractUniqueCodeRefs } from '../core/auditSyncEngine';
+import {
+  buildCrossEntityImpact,
+  buildCrossEntityVbotWorkDraft,
+  exportCrossEntityQaChecklistMarkdown,
+} from '../core/crossEntityImpactEngine';
 import {
   buildImpactIndex,
   queryImpact,
@@ -30,17 +38,23 @@ import {
   analyzePrImpact,
   evaluateCodeDrift,
   exportPrRegressionMarkdown,
+  exportScopedQaChecklistMarkdown,
   parseChangedFileList,
   type CodeDriftReport,
   type CodeDriftStatus,
 } from '../core/prImpactEngine';
+import type { VbotWorkTaskDraft } from '../core/vbotWorkTemplates';
 import { loadDevWorkspaceSettings } from '../core/workspaceSettings';
+import type { CodebaseRegistryFile } from '../data/codebaseSchema';
+import type { HostApiRegistryFile } from '../data/hostApiSchema';
 import {
   BRIDGE_PARITY_ALERTS,
   CORE_BRIDGE_SPECS,
   MINI_APP_CATALOG,
 } from '../data/miniAppBridgeCatalog';
+import type { MiniAppRegistryFile } from '../data/miniAppRegistrySchema';
 import { MINI_APP_PERMISSION_PROFILES } from '../data/miniAppPermissionMatrix';
+import type { SdkRegistryFile } from '../data/sdkSchema';
 import type { MiniAppBridgeLaunchContext } from './MiniAppBridgeModal.vue';
 
 export interface ImpactLaunchContext {
@@ -51,12 +65,18 @@ export interface ImpactLaunchContext {
 const props = defineProps<{
   open: boolean;
   initialContext?: ImpactLaunchContext | null;
+  sdkRegistry?: SdkRegistryFile | null;
+  codebaseRegistry?: CodebaseRegistryFile | null;
+  miniAppRegistry?: MiniAppRegistryFile | null;
+  hostApiRegistry?: HostApiRegistryFile | null;
+  suspended?: boolean;
 }>();
 
 const emit = defineEmits<{
   'update:open': [value: boolean];
   openMiniappBridge: [context: MiniAppBridgeLaunchContext];
   openSettings: [];
+  createTaskDraft: [draft: VbotWorkTaskDraft];
 }>();
 
 const explorer = inject(FLOW_EXPLORER_KEY);
@@ -77,6 +97,10 @@ const gitInspectAvailable = ref(false);
 const gitBaseRef = ref('Nam-dev');
 const loadingGitDiff = ref(false);
 const copiedPrMd = ref(false);
+const copiedScopedQa = ref(false);
+let copiedPrTimer: ReturnType<typeof setTimeout> | null = null;
+const copiedCrossMd = ref(false);
+let crossCopyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Code Drift state
 const loadingDrift = ref(false);
@@ -91,6 +115,7 @@ const AXES: Array<{ id: ImpactAxis; label: string }> = [
   { id: 'rbac_permission', label: 'Quyền RBAC' },
   { id: 'code_ref', label: 'File Code' },
   { id: 'miniapp', label: 'Mini App ID' },
+  { id: 'sdk', label: 'SDK Package' },
 ];
 
 const ensureIndex = () => {
@@ -106,7 +131,7 @@ const ensureIndex = () => {
 const close = () => emit('update:open', false);
 
 const onWindowKeyDown = (event: KeyboardEvent) => {
-  if (props.open && event.key === 'Escape') {
+  if (props.open && !props.suspended && event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
     close();
@@ -117,6 +142,7 @@ watch(
   () => [props.open, props.initialContext] as const,
   async ([isOpen, ctx]) => {
     if (isOpen) {
+      window.addEventListener('keydown', onWindowKeyDown, true);
       ensureIndex();
       if (ctx?.query) {
         activeTab.value = 'single';
@@ -136,7 +162,6 @@ watch(
           gitInspectAvailable.value = false;
         }
       }
-      window.addEventListener('keydown', onWindowKeyDown, true);
       await nextTick();
       searchInputRef.value?.focus();
     } else {
@@ -147,6 +172,12 @@ watch(
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeyDown, true);
+  if (crossCopyResetTimer) {
+    clearTimeout(crossCopyResetTimer);
+  }
+  if (copiedPrTimer) {
+    clearTimeout(copiedPrTimer);
+  }
 });
 
 const result = computed(() => {
@@ -163,6 +194,59 @@ const result = computed(() => {
   return queryImpact(impactIndex.value, query.value, selectedAxis.value);
 });
 
+const crossEntityResult = computed(() =>
+  buildCrossEntityImpact({
+    query: query.value,
+    dataset: explorer.dataset,
+    sdkRegistry: props.sdkRegistry,
+    miniAppRegistry: props.miniAppRegistry,
+    codebaseRegistry: props.codebaseRegistry,
+    sdkOnly: selectedAxis.value === 'sdk',
+  }),
+);
+
+const showCrossEntityPanel = computed(
+  () => (selectedAxis.value === 'all' || selectedAxis.value === 'sdk') && crossEntityTotal.value > 0,
+);
+
+const highlightNodeIds = computed(() => {
+  if (selectedAxis.value === 'sdk') {
+    return crossEntityResult.value.flowNodes.map((n) => n.id);
+  }
+  return result.value.nodes.map((n) => n.node.id);
+});
+
+const crossEntityTotal = computed(() => {
+  const r = crossEntityResult.value;
+  return (
+    r.sdks.length +
+    r.miniApps.length +
+    r.codebaseFiles.length +
+    r.playbooks.length +
+    r.flowNodes.length +
+    r.scenarios.length
+  );
+});
+
+const copyCrossEntityChecklist = async () => {
+  const md = exportCrossEntityQaChecklistMarkdown(crossEntityResult.value);
+  const ok = await copyTextToClipboard(md);
+  if (ok) {
+    copiedCrossMd.value = true;
+    pushToast('Đã sao chép QA Checklist liên miền (.md)', 'success');
+    if (crossCopyResetTimer) clearTimeout(crossCopyResetTimer);
+    crossCopyResetTimer = setTimeout(() => {
+      copiedCrossMd.value = false;
+    }, 1600);
+  } else {
+    pushToast('Không thể sao chép QA Checklist', 'error');
+  }
+};
+
+const createCrossEntityTask = () => {
+  emit('createTaskDraft', buildCrossEntityVbotWorkDraft(crossEntityResult.value));
+};
+
 const hotTokens = computed(() => {
   if (!impactIndex.value) return [];
   return impactIndex.value.tokenCounts.slice(0, 12);
@@ -175,7 +259,7 @@ const jumpToNode = (nodeId: string) => {
 };
 
 const highlightAllOnCanvas = () => {
-  const ids = result.value.nodes.map((n) => n.node.id);
+  const ids = highlightNodeIds.value;
   if (ids.length === 0) return;
   explorer.setAudienceMode('tech');
   explorer.setImpactHighlight(ids, query.value.trim() || 'Impact');
@@ -197,20 +281,18 @@ const openStudio = (appId: string) => {
 
 const parsedPrFiles = computed(() => parseChangedFileList(prFilesText.value));
 const prReport = computed(() => {
-  if (!impactIndex.value) {
-    return analyzePrImpact(
-      buildImpactIndex(
-        explorer.dataset,
-        MINI_APP_CATALOG,
-        CORE_BRIDGE_SPECS,
-        MINI_APP_PERMISSION_PROFILES,
-        BRIDGE_PARITY_ALERTS,
-      ),
-      parsedPrFiles.value,
+  const idx =
+    impactIndex.value ??
+    buildImpactIndex(
       explorer.dataset,
+      MINI_APP_CATALOG,
+      CORE_BRIDGE_SPECS,
+      MINI_APP_PERMISSION_PROFILES,
+      BRIDGE_PARITY_ALERTS,
     );
-  }
-  return analyzePrImpact(impactIndex.value, parsedPrFiles.value, explorer.dataset);
+  return analyzePrImpact(idx, parsedPrFiles.value, explorer.dataset, {
+    hostApiRegistry: props.hostApiRegistry ?? null,
+  });
 });
 
 const highlightPrNodesOnCanvas = () => {
@@ -228,8 +310,23 @@ const copyPrChecklist = async () => {
   if (ok) {
     copiedPrMd.value = true;
     pushToast('Đã sao chép PR Regression Checklist', 'success');
-    setTimeout(() => {
+    if (copiedPrTimer) clearTimeout(copiedPrTimer);
+    copiedPrTimer = setTimeout(() => {
       copiedPrMd.value = false;
+    }, 1600);
+  }
+};
+
+const copyScopedQaChecklist = async () => {
+  const md = exportScopedQaChecklistMarkdown(prReport.value, explorer.dataset, {
+    branchLabel: explorer.activeBranchId.value,
+  });
+  const ok = await copyTextToClipboard(md);
+  if (ok) {
+    copiedScopedQa.value = true;
+    pushToast('Đã sao chép Scoped QA Regression Checklist (.md)', 'success');
+    setTimeout(() => {
+      copiedScopedQa.value = false;
     }, 1600);
   }
 };
@@ -430,13 +527,13 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
               </div>
 
               <button
-                v-if="result.nodes.length > 0"
+                v-if="highlightNodeIds.length > 0"
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-cyan-500 dark:bg-cyan-500 dark:text-slate-950"
+                class="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-cyan-500 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
                 @click="highlightAllOnCanvas"
               >
                 <Focus class="h-3.5 w-3.5" />
-                Tô sáng {{ result.nodes.length }} node trên sơ đồ
+                Tô sáng {{ highlightNodeIds.length }} node trên sơ đồ
               </button>
             </div>
 
@@ -449,7 +546,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                 :class="
                   selectedAxis === axis.id
                     ? 'border-indigo-600 bg-indigo-600 text-white dark:border-cyan-500 dark:bg-cyan-500 dark:text-slate-950'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                 "
                 @click="selectedAxis = axis.id"
               >
@@ -468,7 +565,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   v-for="tok in hotTokens"
                   :key="`${tok.axis}-${tok.token}`"
                   type="button"
-                  class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-mono text-slate-700 transition hover:border-cyan-400 hover:bg-cyan-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-cyan-500/50"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-mono text-slate-700 transition hover:border-cyan-400 hover:bg-cyan-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-cyan-500/50 dark:hover:bg-cyan-500/15"
                   @click="
                     query = tok.token;
                     selectedAxis = tok.axis;
@@ -488,12 +585,169 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   result.nodes.length === 0 &&
                   result.scenarios.length === 0 &&
                   result.miniApps.length === 0 &&
-                  result.parityAlerts.length === 0
+                  result.parityAlerts.length === 0 &&
+                  !showCrossEntityPanel
                 "
                 class="py-12 text-center text-xs text-slate-500 dark:text-slate-400"
               >
                 Không tìm thấy thành phần nào phụ thuộc vào "{{ query }}".
               </div>
+
+              <section
+                v-if="showCrossEntityPanel"
+                class="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/5"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="space-y-0.5">
+                    <h3 class="flex items-center gap-1.5 text-xs font-bold tracking-wide text-indigo-800 uppercase dark:text-cyan-300">
+                      <Network class="h-3.5 w-3.5" />
+                      Ảnh hưởng liên miền (4 tầng: SDK ↔ Mini App ↔ Codebase ↔ Flow)
+                    </h3>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
+                      {{ crossEntityResult.sdks.length }} SDK ·
+                      {{ crossEntityResult.miniApps.length }} Mini App ·
+                      {{ crossEntityResult.codebaseFiles.length }} file code /
+                      {{ crossEntityResult.playbooks.length }} playbook ·
+                      {{ crossEntityResult.flowNodes.length }} flow node /
+                      {{ crossEntityResult.scenarios.length }} kịch bản
+                    </p>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                      @click="copyCrossEntityChecklist"
+                    >
+                      <Check v-if="copiedCrossMd" class="h-3 w-3 text-emerald-500" />
+                      <Copy v-else class="h-3 w-3" />
+                      Copy QA Checklist (.md)
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-indigo-500 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
+                      @click="createCrossEntityTask"
+                    >
+                      <Send class="h-3 w-3" />
+                      Tạo Task VBot Work
+                    </button>
+                  </div>
+                </div>
+
+                <div class="grid gap-2.5 md:grid-cols-2">
+                  <div class="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/75">
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <Package class="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+                      SDK Packages ({{ crossEntityResult.sdks.length }})
+                    </div>
+                    <div v-if="crossEntityResult.sdks.length === 0" class="text-[11px] text-slate-400">
+                      Không có SDK khớp trực tiếp.
+                    </div>
+                    <ul v-else class="space-y-1">
+                      <li
+                        v-for="sdk in crossEntityResult.sdks.slice(0, 6)"
+                        :key="sdk.id"
+                        class="flex flex-wrap items-center justify-between gap-1 text-[11px]"
+                      >
+                        <span class="truncate font-semibold text-slate-800 dark:text-slate-100">{{ sdk.name }}</span>
+                        <code class="rounded bg-violet-50 px-1.5 py-0.5 font-mono text-[10px] text-violet-800 dark:bg-violet-500/15 dark:text-violet-300">
+                          {{ sdk.platform }} · v{{ sdk.currentVersion }}
+                        </code>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div class="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/75">
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <Blocks class="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                      Mini Apps ({{ crossEntityResult.miniApps.length }})
+                    </div>
+                    <div v-if="crossEntityResult.miniApps.length === 0" class="text-[11px] text-slate-400">
+                      Không có Mini App khớp trực tiếp.
+                    </div>
+                    <div v-else class="flex flex-wrap gap-1">
+                      <button
+                        v-for="app in crossEntityResult.miniApps.slice(0, 8)"
+                        :key="app.id"
+                        type="button"
+                        class="inline-flex items-center gap-1 rounded border border-cyan-200 bg-cyan-50/70 px-1.5 py-0.5 text-[10.5px] font-medium text-cyan-900 hover:bg-cyan-100 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200 dark:hover:bg-cyan-500/20"
+                        @click="openStudio(app.id)"
+                      >
+                        {{ app.nameVi }}
+                      </button>
+                      <span
+                        v-if="crossEntityResult.miniApps.length > 8"
+                        class="px-1 py-0.5 text-[10px] text-slate-500"
+                      >
+                        +{{ crossEntityResult.miniApps.length - 8 }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/75">
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <FileCode2 class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Codebase ({{ crossEntityResult.codebaseFiles.length }} files · {{ crossEntityResult.playbooks.length }} playbooks)
+                    </div>
+                    <div
+                      v-if="crossEntityResult.codebaseFiles.length === 0 && crossEntityResult.playbooks.length === 0"
+                      class="text-[11px] text-slate-400"
+                    >
+                      Chưa có file/playbook khớp.
+                    </div>
+                    <ul v-else class="space-y-1 text-[10.5px]">
+                      <li
+                        v-for="file in crossEntityResult.codebaseFiles.slice(0, 5)"
+                        :key="file.id"
+                        class="truncate font-mono text-slate-700 dark:text-slate-300"
+                        :title="file.path"
+                      >
+                        {{ file.path }}
+                      </li>
+                      <li
+                        v-for="pb in crossEntityResult.playbooks.slice(0, 3)"
+                        :key="pb.id"
+                        class="truncate font-medium text-emerald-700 dark:text-emerald-300"
+                      >
+                        Playbook: {{ pb.title }}
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div class="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/75">
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <Workflow class="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                      Flow ({{ crossEntityResult.flowNodes.length }} nodes · {{ crossEntityResult.scenarios.length }} kịch bản)
+                    </div>
+                    <div
+                      v-if="crossEntityResult.flowNodes.length === 0 && crossEntityResult.scenarios.length === 0"
+                      class="text-[11px] text-slate-400"
+                    >
+                      Chưa có Flow node / kịch bản khớp.
+                    </div>
+                    <div v-else class="flex flex-wrap gap-1">
+                      <button
+                        v-for="node in crossEntityResult.flowNodes.slice(0, 6)"
+                        :key="node.id"
+                        type="button"
+                        class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-cyan-300"
+                        @click="jumpToNode(node.id)"
+                      >
+                        {{ node.techLabel || node.label }}
+                      </button>
+                      <button
+                        v-for="sc in crossEntityResult.scenarios.slice(0, 3)"
+                        :key="sc.scenario.id"
+                        type="button"
+                        class="rounded border border-amber-200 bg-amber-50/80 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20"
+                        @click="openScenario(sc.scenario.id, sc.parentId)"
+                      >
+                        KB: {{ sc.scenario.name }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
 
               <section v-if="result.nodes.length > 0" class="space-y-2">
                 <h3 class="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
@@ -526,7 +780,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                     </div>
                     <button
                       type="button"
-                      class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:text-cyan-300"
+                      class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-cyan-300"
                       @click="jumpToNode(hit.node.id)"
                     >
                       Mở node
@@ -546,7 +800,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                     v-for="sc in result.scenarios"
                     :key="sc.scenario.id"
                     type="button"
-                    class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs transition hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-900/75 dark:hover:border-cyan-500/40"
+                    class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs transition hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-800 dark:bg-slate-900/75 dark:hover:border-cyan-500/40 dark:hover:bg-slate-800"
                     @click="openScenario(sc.scenario.id, sc.parentId)"
                   >
                     <div class="min-w-0">
@@ -572,7 +826,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                     v-for="app in result.miniApps"
                     :key="app.id"
                     type="button"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-1.5 text-xs font-semibold text-cyan-900 transition hover:bg-cyan-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-1.5 text-xs font-semibold text-cyan-900 transition hover:bg-cyan-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200 dark:hover:bg-cyan-500/25"
                     @click="openStudio(app.id)"
                   >
                     <span>{{ app.nameVi }}</span>
@@ -619,7 +873,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   <button
                     type="button"
                     :disabled="loadingGitDiff"
-                    class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-500 disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950"
+                    class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-500 disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
                     @click="pullChangedFilesFromGit"
                   >
                     <Loader2 v-if="loadingGitDiff" class="h-3 w-3 animate-spin" />
@@ -641,6 +895,12 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200">
                     Node ảnh hưởng: {{ prReport.affectedNodes.length }}
                   </span>
+                  <span
+                    data-testid="pr-affected-host-apis-badge"
+                    class="rounded-full bg-violet-100 px-2.5 py-0.5 font-bold text-violet-800 dark:bg-violet-500/20 dark:text-violet-200"
+                  >
+                    Host API ảnh hưởng: {{ prReport.affectedHostApis.length }}
+                  </span>
                   <span class="rounded-full bg-cyan-100 px-2.5 py-0.5 font-bold text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-200">
                     Kịch bản cần test: {{ prReport.affectedScenarios.length }}
                   </span>
@@ -661,7 +921,17 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   </button>
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    data-testid="pr-copy-scoped-qa-btn"
+                    class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-500"
+                    @click="copyScopedQaChecklist"
+                  >
+                    <Check v-if="copiedScopedQa" class="h-3 w-3" />
+                    <Copy v-else class="h-3 w-3" />
+                    {{ copiedScopedQa ? 'Đã copy QA Checklist' : 'Copy QA Checklist chi tiết (.md)' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                     @click="copyPrChecklist"
                   >
                     <Check v-if="copiedPrMd" class="h-3 w-3 text-emerald-500" />
@@ -670,6 +940,44 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   </button>
                 </div>
               </div>
+            </div>
+
+            <div
+              v-if="prReport.affectedHostApis.length > 0"
+              data-testid="pr-affected-host-apis-section"
+              class="space-y-2"
+            >
+              <h3 class="text-xs font-bold tracking-wide text-violet-700 uppercase dark:text-violet-300">
+                Host API bị ảnh hưởng ({{ prReport.affectedHostApis.length }})
+              </h3>
+              <ul class="space-y-1.5">
+                <li
+                  v-for="api in prReport.affectedHostApis"
+                  :key="api.entry.id"
+                  class="rounded-xl border border-violet-200 bg-white p-3 dark:border-violet-500/30 dark:bg-slate-900/75"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <code class="font-mono font-bold text-slate-900 dark:text-slate-100">{{ api.entry.id }}</code>
+                      <span class="rounded bg-violet-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-violet-800 dark:bg-violet-500/20 dark:text-violet-200">
+                        {{ api.lifecycleStatus }}
+                      </span>
+                      <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {{ api.platforms.join(' / ') }} · {{ api.matchKinds.join(' + ') }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="mt-1 flex flex-wrap gap-1">
+                    <code
+                      v-for="f in api.matchedFiles"
+                      :key="f"
+                      class="rounded bg-violet-50 px-1.5 py-0.5 font-mono text-[10px] text-violet-800 dark:bg-violet-500/15 dark:text-violet-300"
+                    >
+                      {{ f }}
+                    </code>
+                  </div>
+                </li>
+              </ul>
             </div>
 
             <div v-if="prReport.affectedNodes.length > 0" class="space-y-2">
@@ -701,7 +1009,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   </div>
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                     @click="jumpToNode(item.node.id)"
                   >
                     Mở node
@@ -761,7 +1069,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
               <div class="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   @click="emit('openSettings')"
                 >
                   <Settings class="h-3.5 w-3.5" />
@@ -771,7 +1079,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   v-if="gitInspectAvailable"
                   type="button"
                   :disabled="loadingDrift"
-                  class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950"
+                  class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-60 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
                   @click="runCodeDriftScan"
                 >
                   <Loader2 v-if="loadingDrift" class="h-3.5 w-3.5 animate-spin" />
@@ -852,7 +1160,7 @@ const DRIFT_STATUS_META: Record<CodeDriftStatus, { label: string; cls: string }>
                   </div>
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                     @click="jumpToNode(item.nodeId)"
                   >
                     Mở node

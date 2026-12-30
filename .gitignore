@@ -4,3 +4,6 @@ dist-public
 dist-internal
 *.local
 .DS_Store
+_tmp_*
+test-results/
+playwright-report/

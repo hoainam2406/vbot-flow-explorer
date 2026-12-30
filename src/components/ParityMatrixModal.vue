@@ -16,12 +16,21 @@ import {
   GitBranch,
   Info,
   Scale,
-  Search,
   Send,
   Sparkles,
-  Wrench,
 } from 'lucide-vue-next';
 import CreateVbotWorkTaskModal from './CreateVbotWorkTaskModal.vue';
+import ParityFilterBar from './parity/ParityFilterBar.vue';
+import ParityTableRow from './parity/ParityTableRow.vue';
+import {
+  CATEGORY_META,
+  FIX_TARGET_STYLES,
+  KIND_LABELS,
+  NEEDS_FIX_CLS,
+  VERDICT_STYLES,
+  type BranchDeltaFilter,
+  type VerdictFilter,
+} from './parity/parityStyles';
 import { FLOW_EXPLORER_KEY } from '../composables/useFlowExplorer';
 import { useToast } from '../composables/useToast';
 import {
@@ -69,10 +78,7 @@ import {
 import { loadDevWorkspaceSettings } from '../core/workspaceSettings';
 import type {
   MergedFlowDataset,
-  NodeKind,
   ParityFixTarget,
-  ParityNeedsFix,
-  ParityVerdict,
   Platform,
 } from '../data/schema';
 
@@ -92,9 +98,6 @@ if (!explorer) {
   throw new Error('FLOW_EXPLORER_KEY must be provided');
 }
 
-type VerdictFilter = 'all' | 'needs_attention' | ParityVerdict;
-type BranchDeltaFilter = 'all' | 'branch_only' | 'added' | 'updated';
-
 const { pushToast } = useToast();
 const selectedVerdict = ref<VerdictFilter>('all');
 const branchDeltaFilter = ref<BranchDeltaFilter>('all');
@@ -109,7 +112,7 @@ const activeTaskDraft = ref<VbotWorkTaskDraft | null>(null);
 const query = ref('');
 const selectedNodeId = ref<string | null>(null);
 const copiedMd = ref(false);
-const searchInputRef = ref<HTMLInputElement | null>(null);
+const filterBarRef = ref<InstanceType<typeof ParityFilterBar> | null>(null);
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 const devSettings = ref(loadDevWorkspaceSettings());
 const copiedPromptPlatform = ref<Platform | null>(null);
@@ -210,7 +213,7 @@ const handleCopyPortPrompt = async (
 };
 
 const vbotWorkUrl = computed(() =>
-  resolveVbotWorkUrl(loadDevWorkspaceSettings(), explorer.dataset.app.repoConfig, 'general'),
+  resolveVbotWorkUrl(devSettings.value, explorer.dataset.app.repoConfig, 'general'),
 );
 
 const getItemTriage = (nodeId: string): ParityTriageStatus =>
@@ -253,204 +256,6 @@ const BRANCH_ORIGIN_RANK: Record<ParityBranchOrigin, number> = {
   updated: 1,
   inherited: 2,
 };
-
-const CATEGORY_META: Record<ParityCategory, { label: string; cls: string }> = {
-  ios_only: {
-    label: 'Chỉ iOS',
-    cls: 'border-slate-700 bg-slate-800 text-white dark:border-slate-600',
-  },
-  android_only: {
-    label: 'Chỉ Android',
-    cls: 'border-emerald-700 bg-emerald-600 text-white',
-  },
-  behavior_diff: {
-    label: 'Khác hành vi',
-    cls: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300',
-  },
-  bridge_parity: {
-    label: 'Khác Bridge',
-    cls: 'border-indigo-300 bg-indigo-100 text-indigo-900 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300',
-  },
-};
-
-const VERDICT_STYLES: Record<
-  ParityVerdict,
-  {
-    shortLabel: string;
-    cardDesc: string;
-    badgeCls: string;
-    cardCls: string;
-    activeCardCls: string;
-    bannerCls: string;
-    dotCls: string;
-  }
-> = {
-  action_needed: {
-    shortLabel: 'Lỗi / Gap',
-    cardDesc: 'Lỗi hoặc thiếu contract — ưu tiên xử lý',
-    badgeCls:
-      'border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-200',
-    cardCls:
-      'border-rose-200/90 bg-white hover:border-rose-300 dark:border-rose-500/25 dark:bg-slate-900/80 dark:hover:border-rose-500/50',
-    activeCardCls:
-      'border-rose-500 bg-rose-50/90 ring-2 ring-rose-500/25 dark:border-rose-400 dark:bg-rose-500/15 dark:ring-rose-400/25',
-    bannerCls:
-      'border-rose-200 bg-rose-50/75 text-rose-950 dark:border-rose-500/35 dark:bg-rose-500/10 dark:text-rose-100',
-    dotCls: 'bg-rose-500',
-  },
-  logic_diff: {
-    shortLabel: 'Khác kết quả / UX',
-    cardDesc: 'Khác luồng, API hoặc UX — cân nhắc đồng bộ',
-    badgeCls:
-      'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200',
-    cardCls:
-      'border-amber-200/90 bg-white hover:border-amber-300 dark:border-amber-500/25 dark:bg-slate-900/80 dark:hover:border-amber-500/50',
-    activeCardCls:
-      'border-amber-500 bg-amber-50/90 ring-2 ring-amber-500/25 dark:border-amber-400 dark:bg-amber-500/15 dark:ring-amber-400/25',
-    bannerCls:
-      'border-amber-200 bg-amber-50/75 text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100',
-    dotCls: 'bg-amber-500',
-  },
-  os_impl_only: {
-    shortLabel: 'Khác OS · Cùng KQ',
-    cardDesc: 'Swift vs Kotlin — logic & kết quả giống nhau',
-    badgeCls:
-      'border-sky-300 bg-sky-100 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/20 dark:text-sky-200',
-    cardCls:
-      'border-sky-200/90 bg-white hover:border-sky-300 dark:border-sky-500/25 dark:bg-slate-900/80 dark:hover:border-sky-500/50',
-    activeCardCls:
-      'border-sky-500 bg-sky-50/90 ring-2 ring-sky-500/25 dark:border-sky-400 dark:bg-sky-500/15 dark:ring-sky-400/25',
-    bannerCls:
-      'border-sky-200 bg-sky-50/75 text-sky-950 dark:border-sky-500/35 dark:bg-sky-500/10 dark:text-sky-100',
-    dotCls: 'bg-sky-500',
-  },
-  synced: {
-    shortLabel: 'Đã đồng bộ',
-    cardDesc: '2 bên đã khớp — chỉ ghi chú đối soát',
-    badgeCls:
-      'border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200',
-    cardCls:
-      'border-emerald-200/90 bg-white hover:border-emerald-300 dark:border-emerald-500/25 dark:bg-slate-900/80 dark:hover:border-emerald-500/50',
-    activeCardCls:
-      'border-emerald-500 bg-emerald-50/90 ring-2 ring-emerald-500/25 dark:border-emerald-400 dark:bg-emerald-500/15 dark:ring-emerald-400/25',
-    bannerCls:
-      'border-emerald-200 bg-emerald-50/75 text-emerald-950 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-100',
-    dotCls: 'bg-emerald-500',
-  },
-};
-
-const NEEDS_FIX_CLS: Record<ParityNeedsFix, string> = {
-  yes: 'border-rose-300 bg-rose-600 text-white dark:border-rose-500',
-  consider:
-    'border-amber-300 bg-amber-500 text-white dark:border-amber-500/80',
-  no: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300',
-};
-
-const FIX_TARGET_STYLES: Record<ParityFixTarget, { shortLabel: string; cls: string }> = {
-  ios: {
-    shortLabel: 'Sửa iOS',
-    cls: 'border-slate-700 bg-slate-800 text-white dark:border-indigo-400/50 dark:bg-indigo-500/25 dark:text-indigo-200',
-  },
-  android: {
-    shortLabel: 'Sửa Android',
-    cls: 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500/50 dark:bg-emerald-500/25 dark:text-emerald-200',
-  },
-  both: {
-    shortLabel: 'Sửa cả 2 bên',
-    cls: 'border-rose-500 bg-rose-600 text-white dark:border-rose-500/50 dark:bg-rose-500/25 dark:text-rose-200',
-  },
-  tbd: {
-    shortLabel: 'Chờ chốt chuẩn',
-    cls: 'border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200',
-  },
-  none: {
-    shortLabel: 'Không cần sửa',
-    cls: 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400',
-  },
-};
-
-const KIND_LABELS: Record<NodeKind, string> = {
-  module: 'Module',
-  miniapp: 'Mini App',
-  action: 'Thao tác',
-  process: 'Xử lý',
-  decision: 'Điều kiện',
-  external: 'Hệ thống',
-  error: 'Lỗi / Retry',
-};
-
-const verdictCards = computed<
-  Array<{
-    id: ParityVerdict;
-    title: string;
-    count: number;
-    desc: string;
-  }>
->(() => [
-  {
-    id: 'action_needed',
-    title: 'Nên sửa (Lỗi / Parity Gap)',
-    count: report.value.byVerdict.action_needed,
-    desc: VERDICT_STYLES.action_needed.cardDesc,
-  },
-  {
-    id: 'logic_diff',
-    title: 'Khác logic / Kết quả',
-    count: report.value.byVerdict.logic_diff,
-    desc: VERDICT_STYLES.logic_diff.cardDesc,
-  },
-  {
-    id: 'os_impl_only',
-    title: 'Chỉ khác OS / Ngôn ngữ',
-    count: report.value.byVerdict.os_impl_only,
-    desc: VERDICT_STYLES.os_impl_only.cardDesc,
-  },
-  {
-    id: 'synced',
-    title: 'Đã đồng bộ (Chỉ ghi chú)',
-    count: report.value.byVerdict.synced,
-    desc: VERDICT_STYLES.synced.cardDesc,
-  },
-]);
-
-const needsAttentionCount = computed(
-  () => report.value.byVerdict.action_needed + report.value.byVerdict.logic_diff,
-);
-
-const categoryTabs = computed<
-  Array<{ id: 'all' | ParityCategory; label: string; count: number; activeCls: string }>
->(() => [
-  {
-    id: 'all',
-    label: 'Mọi loại',
-    count: report.value.total,
-    activeCls: 'border-indigo-600 bg-indigo-600 text-white',
-  },
-  {
-    id: 'ios_only',
-    label: 'Chỉ có iOS',
-    count: report.value.iosOnly,
-    activeCls: 'border-slate-800 bg-slate-800 text-white dark:border-slate-600 dark:bg-slate-700',
-  },
-  {
-    id: 'android_only',
-    label: 'Chỉ có Android',
-    count: report.value.androidOnly,
-    activeCls: 'border-emerald-600 bg-emerald-600 text-white',
-  },
-  {
-    id: 'behavior_diff',
-    label: 'Khác hành vi',
-    count: report.value.behaviorDiff,
-    activeCls: 'border-amber-500 bg-amber-500 text-white',
-  },
-  {
-    id: 'bridge_parity',
-    label: 'Khác Bridge',
-    count: report.value.bridgeParity,
-    activeCls: 'border-violet-600 bg-violet-600 text-white',
-  },
-]);
 
 const filteredItems = computed(() => {
   const q = query.value.trim().toLowerCase();
@@ -637,10 +442,6 @@ const handleCopyParityCode = async (code: string) => {
   }, 1800);
 };
 
-const toggleVerdictCard = (verdict: ParityVerdict) => {
-  selectedVerdict.value = selectedVerdict.value === verdict ? 'all' : verdict;
-};
-
 const close = () => {
   emit('update:open', false);
 };
@@ -662,13 +463,15 @@ watch(
   async (isOpen) => {
     if (isOpen) {
       devSettings.value = loadDevWorkspaceSettings();
+      window.removeEventListener('keydown', onWindowKeyDown);
       window.addEventListener('keydown', onWindowKeyDown);
       await nextTick();
-      searchInputRef.value?.focus();
+      filterBarRef.value?.focusSearch();
     } else {
       window.removeEventListener('keydown', onWindowKeyDown);
     }
   },
+  { immediate: true },
 );
 
 onBeforeUnmount(() => {
@@ -845,195 +648,19 @@ const handleParityTaskCreated = (payload: { itemKey: string; task: CreatedVbotWo
     </div>
 
     <!-- Verdict Cards + Filters -->
-    <div class="space-y-3 border-b border-slate-200 bg-slate-50/90 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/55">
-      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <button
-          v-for="card in verdictCards"
-          :key="card.id"
-          type="button"
-          class="flex items-start justify-between gap-2 rounded-xl border p-3 text-left transition"
-          :class="
-            selectedVerdict === card.id
-              ? VERDICT_STYLES[card.id].activeCardCls
-              : VERDICT_STYLES[card.id].cardCls
-          "
-          @click="toggleVerdictCard(card.id)"
-        >
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
-              <span class="h-2 w-2 shrink-0 rounded-full" :class="VERDICT_STYLES[card.id].dotCls" />
-              <span class="truncate">{{ card.title }}</span>
-            </div>
-            <p class="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {{ card.desc }}
-            </p>
-          </div>
-          <span class="shrink-0 font-mono text-base font-extrabold text-slate-900 dark:text-white">
-            {{ card.count }}
-          </span>
-        </button>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-          :class="
-            selectedVerdict === 'all'
-              ? 'border-slate-900 bg-slate-900 text-white dark:border-cyan-500 dark:bg-cyan-500/25 dark:text-cyan-200'
-              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-          "
-          @click="selectedVerdict = 'all'"
-        >
-          Tất cả ({{ report.total }})
-        </button>
-
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-          :class="
-            selectedVerdict === 'needs_attention'
-              ? 'border-rose-600 bg-rose-600 text-white'
-              : 'border-rose-200 bg-rose-50 text-rose-800 hover:border-rose-300 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-200'
-          "
-          @click="
-            selectedVerdict = selectedVerdict === 'needs_attention' ? 'all' : 'needs_attention'
-          "
-        >
-          <Wrench class="h-3 w-3" />
-          Chỉ xem mục cần sửa / lệch kết quả ({{ needsAttentionCount }})
-        </button>
-
-        <template v-if="branchDelta && branchDelta.changedTotal > 0">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              branchDeltaFilter === 'branch_only'
-                ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200'
-            "
-            @click="
-              branchDeltaFilter = branchDeltaFilter === 'branch_only' ? 'all' : 'branch_only'
-            "
-          >
-            <GitBranch class="h-3 w-3" />
-            Riêng {{ activeBranchLabel }} ({{ branchDelta.changedTotal }})
-          </button>
-
-          <button
-            v-if="branchDelta.addedCount > 0"
-            type="button"
-            class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              branchDeltaFilter === 'added'
-                ? 'border-teal-600 bg-teal-600 text-white'
-                : 'border-teal-200 bg-teal-50 text-teal-800 hover:border-teal-300 dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-200'
-            "
-            @click="branchDeltaFilter = branchDeltaFilter === 'added' ? 'all' : 'added'"
-          >
-            Mới thêm (+{{ branchDelta.addedCount }})
-          </button>
-
-          <button
-            v-if="branchDelta.updatedCount > 0"
-            type="button"
-            class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-            :class="
-              branchDeltaFilter === 'updated'
-                ? 'border-violet-600 bg-violet-600 text-white'
-                : 'border-violet-200 bg-violet-50 text-violet-800 hover:border-violet-300 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200'
-            "
-            @click="branchDeltaFilter = branchDeltaFilter === 'updated' ? 'all' : 'updated'"
-          >
-            Cập nhật ({{ branchDelta.updatedCount }})
-          </button>
-        </template>
-
-        <span class="mx-1 hidden h-4 w-px bg-slate-200 sm:inline-block dark:bg-slate-700" />
-
-        <button
-          v-for="tab in categoryTabs"
-          :key="tab.id"
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-          :class="
-            selectedCategory === tab.id
-              ? tab.activeCls
-              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
-          "
-          @click="selectedCategory = tab.id"
-        >
-          <span>{{ tab.label }}</span>
-          <span
-            class="rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold"
-            :class="
-              selectedCategory === tab.id
-                ? 'bg-white/20 text-white'
-                : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-            "
-          >
-            {{ tab.count }}
-          </span>
-        </button>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="relative min-w-52 flex-1">
-          <Search class="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-          <input
-            ref="searchInputRef"
-            v-model="query"
-            type="text"
-            placeholder="Lọc theo mã (vd CALL-05), tên bước, sự kiện bridge, giải thích hoặc khuyến nghị..."
-            class="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-500"
-          />
-        </div>
-
-        <select
-          v-model="selectedFixTarget"
-          aria-label="Lọc theo bên cần sửa"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:border-cyan-500"
-        >
-          <option value="all">Mọi bên cần sửa</option>
-          <option value="ios">Cần sửa iOS ({{ report.byFixTarget.ios }})</option>
-          <option value="android">Cần sửa Android ({{ report.byFixTarget.android }})</option>
-          <option value="both">Cần sửa cả 2 bên ({{ report.byFixTarget.both }})</option>
-          <option value="tbd">Chờ chốt bên chuẩn ({{ report.byFixTarget.tbd }})</option>
-          <option value="none">Không cần sửa ({{ report.byFixTarget.none }})</option>
-        </select>
-
-        <select
-          v-model="selectedBranchId"
-          aria-label="Lọc theo module"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:border-cyan-500"
-        >
-          <option value="all">Tất cả nhánh ({{ report.total }})</option>
-          <option
-            v-for="branch in report.byBranch"
-            :key="branch.branchId"
-            :value="branch.branchId"
-          >
-            {{ branch.branchLabel }} ({{ branch.count }})
-          </option>
-        </select>
-
-        <select
-          v-model="selectedTriage"
-          aria-label="Lọc theo trạng thái xử lý"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:border-cyan-500"
-        >
-          <option value="all">Mọi trạng thái</option>
-          <option
-            v-for="(label, key) in PARITY_TRIAGE_LABELS"
-            :key="key"
-            :value="key"
-          >
-            {{ label }}
-          </option>
-        </select>
-      </div>
-    </div>
+    <ParityFilterBar
+      ref="filterBarRef"
+      :report="report"
+      :branch-delta="branchDelta"
+      :active-branch-label="activeBranchLabel"
+      v-model:selected-verdict="selectedVerdict"
+      v-model:branch-delta-filter="branchDeltaFilter"
+      v-model:selected-fix-target="selectedFixTarget"
+      v-model:selected-category="selectedCategory"
+      v-model:selected-branch-id="selectedBranchId"
+      v-model:selected-triage="selectedTriage"
+      v-model:query="query"
+    />
 
     <!-- Master-Detail 2-Column Body -->
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
@@ -1053,88 +680,17 @@ const handleParityTaskCreated = (payload: { itemKey: string; task: CreatedVbotWo
           </p>
 
           <ul v-else class="space-y-1.5">
-            <li v-for="item in filteredItems" :key="item.nodeId">
-              <button
-                type="button"
-                class="w-full rounded-xl border p-3 text-left transition"
-                :class="
-                  selectedItem?.nodeId === item.nodeId
-                    ? 'border-indigo-500 bg-indigo-50/70 shadow-2xs dark:border-cyan-500 dark:bg-cyan-500/12'
-                    : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:border-slate-700 dark:hover:bg-slate-800/70'
-                "
-                @click="selectedNodeId = item.nodeId"
-              >
-                <div class="mb-1 flex flex-wrap items-center gap-1.5">
-                  <span class="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-cyan-300">
-                    {{ item.code }}
-                  </span>
-                  <span
-                    class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold"
-                    :class="VERDICT_STYLES[item.assessment.verdict].badgeCls"
-                  >
-                    <span
-                      class="h-1.5 w-1.5 rounded-full"
-                      :class="VERDICT_STYLES[item.assessment.verdict].dotCls"
-                    />
-                    {{ VERDICT_STYLES[item.assessment.verdict].shortLabel }}
-                  </span>
-
-                  <span
-                    class="rounded border px-1.5 py-0.5 text-[10px] font-semibold"
-                    :class="NEEDS_FIX_CLS[item.assessment.needsFix]"
-                  >
-                    {{ PARITY_NEEDS_FIX_LABELS[item.assessment.needsFix] }}
-                  </span>
-
-                  <span
-                    v-if="item.assessment.fixTarget !== 'none'"
-                    class="rounded border px-1.5 py-0.5 text-[10px] font-bold"
-                    :class="FIX_TARGET_STYLES[item.assessment.fixTarget].cls"
-                  >
-                    {{ FIX_TARGET_STYLES[item.assessment.fixTarget].shortLabel }}
-                  </span>
-
-                  <span
-                    v-if="getItemBranchDelta(item.nodeId)?.status === 'added'"
-                    class="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200"
-                  >
-                    <GitBranch class="h-2.5 w-2.5" />
-                    Mới · {{ activeBranchLabel }}
-                  </span>
-                  <span
-                    v-else-if="getItemBranchDelta(item.nodeId)?.status === 'updated'"
-                    class="inline-flex items-center gap-1 rounded border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-800 dark:border-violet-500/40 dark:bg-violet-500/20 dark:text-violet-200"
-                  >
-                    <GitBranch class="h-2.5 w-2.5" />
-                    Đổi so với {{ branchDelta?.baseBranchLabel }}
-                  </span>
-
-                  <span
-                    v-if="getItemTriage(item.nodeId) !== 'open'"
-                    class="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                  >
-                    {{ PARITY_TRIAGE_LABELS[getItemTriage(item.nodeId)] }}
-                  </span>
-                </div>
-
-                <div class="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {{ item.nodeLabel }}
-                </div>
-
-                <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[10.5px] text-slate-500 dark:text-slate-400">
-                  <span class="truncate">{{ item.branchLabel }}</span>
-                  <span>·</span>
-                  <span
-                    v-for="cat in item.categories"
-                    :key="cat"
-                    class="rounded px-1 py-0.2 text-[9.5px] font-semibold"
-                    :class="CATEGORY_META[cat].cls"
-                  >
-                    {{ CATEGORY_META[cat].label }}
-                  </span>
-                </div>
-              </button>
-            </li>
+            <ParityTableRow
+              v-for="item in filteredItems"
+              :key="item.nodeId"
+              :item="item"
+              :selected="selectedItem?.nodeId === item.nodeId"
+              :branch-delta-status="getItemBranchDelta(item.nodeId)?.status"
+              :active-branch-label="activeBranchLabel"
+              :base-branch-label="branchDelta?.baseBranchLabel"
+              :triage-status="getItemTriage(item.nodeId)"
+              @select="selectedNodeId = $event"
+            />
           </ul>
         </div>
       </aside>

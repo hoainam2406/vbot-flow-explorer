@@ -1,8 +1,14 @@
 // src/core/prImpactEngine.ts
 import { getNodeDisplayLabel, type VisibleFlowResult } from './graphEngine';
+import { resolveHostApiLifecycleStatus } from './hostApiEngine';
 import type { ImpactIndex } from './impactAnalyzer';
 import { buildQaTestCasesForScenario } from './qaChecklistEngine';
 import { buildScenarioTimeline } from './scenarioFlowEngine';
+import type {
+  HostApiEntry,
+  HostApiLifecycleStatus,
+  HostApiRegistryFile,
+} from '../data/hostApiSchema';
 import type { BridgeParityAlert, MiniAppCatalogEntry } from '../data/miniAppBridgeCatalog';
 import type { FlowEdgeData, FlowNodeData, MergedFlowDataset, ParityVerdict, Scenario } from '../data/schema';
 
@@ -22,6 +28,14 @@ export interface PrAffectedScenario {
   estimatedQaCaseCount: number;
 }
 
+export interface PrAffectedHostApi {
+  entry: HostApiEntry;
+  lifecycleStatus: HostApiLifecycleStatus;
+  matchedFiles: string[];
+  matchKinds: Array<'declaration' | 'caller'>;
+  platforms: Array<'ios' | 'android'>;
+}
+
 export interface PrImpactReport {
   changedFiles: string[];
   matchedFiles: string[];
@@ -30,6 +44,7 @@ export interface PrImpactReport {
   affectedScenarios: PrAffectedScenario[];
   affectedMiniApps: MiniAppCatalogEntry[];
   parityAlerts: BridgeParityAlert[];
+  affectedHostApis: PrAffectedHostApi[];
 }
 
 export type CodeDriftStatus = 'missing_file' | 'stale' | 'unverified_date' | 'fresh';
@@ -155,10 +170,19 @@ function collectNodeCodeRefs(node: FlowNodeData): string[] {
   return [...set];
 }
 
+const HOST_API_PR_ORDER: Record<HostApiLifecycleStatus, number> = {
+  active: 0,
+  unused: 1,
+  commented_out: 2,
+  keep_exception: 3,
+  removed: 4,
+};
+
 export function analyzePrImpact(
   index: ImpactIndex,
   changedFiles: readonly string[],
   dataset: MergedFlowDataset,
+  options?: { hostApiRegistry?: HostApiRegistryFile | null },
 ): PrImpactReport {
   const cleanFiles = [...new Set(changedFiles.map(normalizePathToken).filter(Boolean))];
   if (cleanFiles.length === 0) {
@@ -170,6 +194,7 @@ export function analyzePrImpact(
       affectedScenarios: [],
       affectedMiniApps: [],
       parityAlerts: [],
+      affectedHostApis: [],
     };
   }
 
@@ -206,6 +231,56 @@ export function analyzePrImpact(
     }
   }
 
+  const affectedHostApis: PrAffectedHostApi[] = [];
+  if (options?.hostApiRegistry) {
+    for (const entry of options.hostApiRegistry.entries) {
+      const apiMatchedFiles = new Set<string>();
+      const matchKinds = new Set<'declaration' | 'caller'>();
+      const platforms = new Set<'ios' | 'android'>();
+
+      for (const platform of ['ios', 'android'] as const) {
+        const presence = entry[platform];
+        if (!presence) continue;
+        for (const decl of presence.declarations) {
+          for (const file of cleanFiles) {
+            if (doesChangedFileMatchCodeRef(file, decl.file)) {
+              apiMatchedFiles.add(file);
+              matchedFileSet.add(file);
+              matchKinds.add('declaration');
+              platforms.add(platform);
+            }
+          }
+        }
+        for (const caller of presence.callers) {
+          for (const file of cleanFiles) {
+            if (doesChangedFileMatchCodeRef(file, caller.file)) {
+              apiMatchedFiles.add(file);
+              matchedFileSet.add(file);
+              matchKinds.add('caller');
+              platforms.add(platform);
+            }
+          }
+        }
+      }
+
+      if (apiMatchedFiles.size > 0) {
+        affectedHostApis.push({
+          entry,
+          lifecycleStatus: resolveHostApiLifecycleStatus(entry),
+          matchedFiles: [...apiMatchedFiles],
+          matchKinds: [...matchKinds],
+          platforms: [...platforms],
+        });
+      }
+    }
+
+    affectedHostApis.sort(
+      (a, b) =>
+        HOST_API_PR_ORDER[a.lifecycleStatus] - HOST_API_PR_ORDER[b.lifecycleStatus] ||
+        a.entry.id.localeCompare(b.entry.id),
+    );
+  }
+
   const flatFlow = buildDatasetFlatFlow(dataset);
   const affectedScenarios: PrAffectedScenario[] = [];
   for (const entry of index.scenarios) {
@@ -240,6 +315,7 @@ export function analyzePrImpact(
     affectedScenarios,
     affectedMiniApps,
     parityAlerts,
+    affectedHostApis,
   };
 }
 
@@ -249,6 +325,7 @@ export function exportPrRegressionMarkdown(report: PrImpactReport): string {
     '',
     `- **Tổng số file thay đổi:** ${report.changedFiles.length} (khớp sơ đồ: ${report.matchedFiles.length}, chưa map: ${report.unmatchedFiles.length})`,
     `- **Node bị ảnh hưởng:** ${report.affectedNodes.length}`,
+    `- **Host API bị ảnh hưởng:** ${report.affectedHostApis.length}`,
     `- **Kịch bản QA cần test lại:** ${report.affectedScenarios.length}`,
     '',
   ];
@@ -258,6 +335,16 @@ export function exportPrRegressionMarkdown(report: PrImpactReport): string {
     for (const sc of report.affectedScenarios) {
       lines.push(
         `- [ ] **${sc.scenario.name}** (${sc.estimatedQaCaseCount} QA test cases · đụng ${sc.matchedNodeIds.length} bước)`,
+      );
+    }
+    lines.push('');
+  }
+
+  if (report.affectedHostApis.length > 0) {
+    lines.push('## Host API bị ảnh hưởng');
+    for (const api of report.affectedHostApis) {
+      lines.push(
+        `- [ ] \`${api.entry.id}\` (\`${api.lifecycleStatus}\` · ${api.platforms.join('/')} · ${api.matchKinds.join('+')}) — ${api.matchedFiles.map((f) => `\`${f}\``).join(', ')}`,
       );
     }
     lines.push('');
@@ -282,6 +369,64 @@ export function exportPrRegressionMarkdown(report: PrImpactReport): string {
   }
 
   return lines.join('\n');
+}
+
+export function exportScopedQaChecklistMarkdown(
+  report: PrImpactReport,
+  dataset: MergedFlowDataset,
+  options?: { branchLabel?: string },
+): string {
+  const flatFlow = buildDatasetFlatFlow(dataset);
+  const lines: string[] = [
+    '# Scoped QA Regression Checklist',
+    '',
+    ...(options?.branchLabel ? [`- **Nhánh:** \`${options.branchLabel}\``] : []),
+    `- **File thay đổi:** ${report.changedFiles.length} (đã khớp: ${report.matchedFiles.length}, chưa map: ${report.unmatchedFiles.length})`,
+    `- **Phạm vi ảnh hưởng:** ${report.affectedNodes.length} Node · ${report.affectedScenarios.length} Kịch bản QA · ${report.affectedHostApis.length} Host API · ${report.affectedMiniApps.length} Mini App`,
+    '',
+  ];
+
+  if (report.affectedScenarios.length > 0) {
+    lines.push('## Test Cases theo Kịch bản bị ảnh hưởng');
+    for (const sc of report.affectedScenarios) {
+      lines.push(`\n### ${sc.scenario.name}`);
+      const timeline = buildScenarioTimeline(sc.scenario, flatFlow, 'tech');
+      const cases = buildQaTestCasesForScenario(timeline, 'compare');
+      for (const tc of cases) {
+        const detail = tc.detail ? ` — ${tc.detail.replace(/\r?\n/g, ' ')}` : '';
+        lines.push(`- [ ] **[${tc.platformScope.toUpperCase()}]** ${tc.title}${detail}`);
+      }
+    }
+    lines.push('');
+  }
+
+  if (report.affectedHostApis.length > 0) {
+    lines.push('## Host API cần verify');
+    for (const api of report.affectedHostApis) {
+      lines.push(
+        `- [ ] \`${api.entry.id}\` · trạng thái: \`${api.lifecycleStatus}\` · nền tảng: \`${api.platforms.join('/')}\` (${api.matchKinds.join('+')}) — ${api.matchedFiles.map((f) => `\`${f}\``).join(', ')}`,
+      );
+    }
+    lines.push('');
+  }
+
+  if (report.parityAlerts.length > 0) {
+    lines.push('## Cảnh báo Parity iOS ↔ Android');
+    for (const al of report.parityAlerts) {
+      lines.push(`- [ ] **${al.title}** — ${al.recommendationForMiniApp}`);
+    }
+    lines.push('');
+  }
+
+  if (report.affectedMiniApps.length > 0) {
+    lines.push('## Mini App liên quan cần smoke test');
+    for (const app of report.affectedMiniApps) {
+      lines.push(`- [ ] **${app.nameVi}** (\`${app.id}\`)`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trim();
 }
 
 const DRIFT_PRIORITY: Record<CodeDriftStatus, number> = {

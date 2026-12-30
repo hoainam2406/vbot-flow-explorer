@@ -45,8 +45,7 @@ function parseExportSymbols(rawCode: string): string[] {
 
   // Match `export { a, b as c, type Foo }`
   const blockRe = /export\s*\{([^}]+)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = blockRe.exec(rawCode)) !== null) {
+  for (let match = blockRe.exec(rawCode); match !== null; match = blockRe.exec(rawCode)) {
     const inner = match[1];
     for (const part of inner.split(',')) {
       const cleaned = part
@@ -65,7 +64,7 @@ function parseExportSymbols(rawCode: string): string[] {
 
   // Match `export function foo` / `export const bar`
   const declRe = /export\s+(?:async\s+)?(?:function|const|let)\s+([A-Za-z_$][\w$]*)/g;
-  while ((match = declRe.exec(rawCode)) !== null) {
+  for (let match = declRe.exec(rawCode); match !== null; match = declRe.exec(rawCode)) {
     symbols.add(match[1]);
   }
 
@@ -92,8 +91,7 @@ function collectSourceFilesAndDeps(
     const abs = path.join(vbMaUiDir, rel);
     if (!fs.existsSync(abs)) continue;
     const content = fs.readFileSync(abs, 'utf8');
-    let m: RegExpExecArray | null;
-    while ((m = importRe.exec(content)) !== null) {
+    for (let m = importRe.exec(content); m !== null; m = importRe.exec(content)) {
       const spec = m[1];
       if (spec.startsWith('.') || spec.startsWith('$lib')) continue;
       if (spec.startsWith('@lucide/svelte') || spec.startsWith('lucide-svelte')) {

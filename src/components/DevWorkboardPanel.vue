@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Kanban,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-vue-next';
@@ -16,8 +17,13 @@ import { useToast } from '../composables/useToast';
 import { buildBulkNodeUpdatePatches, buildFlatManageableNodes } from '../core/bulkNodeManager';
 import type { DraftPatch } from '../core/datasetDraftStore';
 import {
+  applySyncedVbotStatuses,
   deleteWorkboardTask,
+  extractSafeVbotTaskIdFromUrl,
   extractVbotTaskKey,
+  isSafeHttpUrl,
+  SAFE_VBOT_TASK_ID_RE,
+  saveDevWorkboard,
   updateWorkboardTaskStatus,
   upsertWorkboardTask,
   type DevWorkboardTask,
@@ -26,6 +32,11 @@ import {
   type WorkboardStatus,
 } from '../core/devWorkboardStore';
 import { getNodeDisplayLabel } from '../core/graphEngine';
+import { syncVbotWorkTasksApi } from '../core/vbotWorkClient';
+
+const props = defineProps<{
+  localDevWritable?: boolean;
+}>();
 
 const emit = defineEmits<{
   jumpToNode: [nodeId: string];
@@ -40,6 +51,7 @@ if (!explorer) {
 const { pushToast } = useToast();
 const query = ref('');
 const platformFilter = ref<'all' | WorkboardPlatform>('all');
+const syncing = ref(false);
 
 const newTitle = ref('');
 const newUrlOrKey = ref('');
@@ -75,7 +87,7 @@ const handleCreateTask = () => {
     return;
   }
   const rawRef = newUrlOrKey.value.trim();
-  const isUrl = /^https?:\/\//i.test(rawRef);
+  const isUrl = isSafeHttpUrl(rawRef);
   const key = extractVbotTaskKey(rawRef) ?? extractVbotTaskKey(newTitle.value) ?? undefined;
   const next = upsertWorkboardTask({
     title: newTitle.value.trim(),
@@ -101,7 +113,7 @@ const importFromLinkedNodes = () => {
   let nextTasks = explorer.workboardTasks.value;
 
   for (const row of allNodes.value) {
-    if (!row.workTaskUrl) continue;
+    if (!row.workTaskUrl || !isSafeHttpUrl(row.workTaskUrl)) continue;
     const dedup = `${row.node.id}::${row.workTaskUrl}`;
     if (existingKeys.has(dedup)) continue;
     const key = extractVbotTaskKey(row.workTaskUrl) ?? undefined;
@@ -128,6 +140,60 @@ const importFromLinkedNodes = () => {
   );
 };
 
+const handleSyncVbotWork = async () => {
+  if (!props.localDevWritable || syncing.value) return;
+
+  const seenIds = new Set<string>();
+  for (const task of explorer.workboardTasks.value) {
+    const candidate =
+      task.remoteTaskId && SAFE_VBOT_TASK_ID_RE.test(task.remoteTaskId)
+        ? task.remoteTaskId
+        : extractSafeVbotTaskIdFromUrl(task.url);
+    if (candidate) seenIds.add(candidate);
+  }
+
+  const allIds = [...seenIds];
+  if (allIds.length === 0) {
+    pushToast('Chưa có task nào có ID/URL VBot Work hợp lệ để đồng bộ', 'info');
+    return;
+  }
+
+  const idsToSync = allIds.slice(0, 30);
+  if (allIds.length > 30) {
+    pushToast(`Có ${allIds.length} task hợp lệ, đang đồng bộ 30 task đầu tiên`, 'info');
+  }
+
+  syncing.value = true;
+  const res = await syncVbotWorkTasksApi(idsToSync);
+  syncing.value = false;
+
+  if (!res.ok) {
+    pushToast(res.error, 'error');
+    return;
+  }
+
+  const { tasks: nextTasks, updatedCount } = applySyncedVbotStatuses(
+    explorer.workboardTasks.value,
+    res.results,
+  );
+  if (updatedCount > 0) {
+    saveDevWorkboard({ tasks: nextTasks, updatedAt: Date.now() });
+    explorer.setWorkboardTasks(nextTasks);
+  }
+
+  const failedCount = res.results.filter((r) => !r.ok).length;
+  if (failedCount > 0) {
+    pushToast(
+      `Đã đồng bộ ${updatedCount} task cập nhật (${failedCount} task lỗi)`,
+      'info',
+    );
+  } else if (updatedCount > 0) {
+    pushToast(`Đã cập nhật trạng thái ${updatedCount} task từ VBot Work`, 'success');
+  } else {
+    pushToast('Tất cả task đã khớp trạng thái mới nhất trên VBot Work', 'info');
+  }
+};
+
 const moveTask = (taskId: string, delta: -1 | 1) => {
   const order: WorkboardStatus[] = ['todo', 'doing', 'review', 'done'];
   const task = explorer.workboardTasks.value.find((t) => t.id === taskId);
@@ -150,7 +216,7 @@ const syncTaskDoneToNodeDraft = (task: DevWorkboardTask) => {
   const patches = buildBulkNodeUpdatePatches(explorer.dataset, [task.nodeId], {
     status: 'stable',
     lastVerifiedAt: today,
-    ...(task.url && /^https?:\/\//i.test(task.url) ? { workTaskUrl: task.url } : {}),
+    ...(isSafeHttpUrl(task.url) ? { workTaskUrl: task.url } : {}),
   });
   if (patches.length > 0) {
     emit('applyDraftPatches', patches);
@@ -179,14 +245,31 @@ const resolveNodeName = (nodeId?: string): string | null => {
           </p>
         </div>
 
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200"
-          @click="importFromLinkedNodes"
-        >
-          <Download class="h-3.5 w-3.5" />
-          Tự nhập từ Node có link Task
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            :disabled="!props.localDevWritable || syncing"
+            :title="
+              !props.localDevWritable
+                ? 'Chỉ hỗ trợ đồng bộ khi chạy server local (pnpm dev)'
+                : 'Đồng bộ trạng thái task từ VBot Work'
+            "
+            class="inline-flex items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 font-semibold text-cyan-800 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-55 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200"
+            @click="handleSyncVbotWork"
+          >
+            <RefreshCw class="h-3.5 w-3.5" :class="syncing ? 'animate-spin' : ''" />
+            {{ syncing ? 'Đang đồng bộ...' : 'Đồng bộ VBot Work' }}
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-200"
+            @click="importFromLinkedNodes"
+          >
+            <Download class="h-3.5 w-3.5" />
+            Tự nhập từ Node có link Task
+          </button>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-12">
@@ -279,7 +362,7 @@ const resolveNodeName = (nodeId?: string): string | null => {
             <div class="flex flex-wrap items-center justify-between gap-1">
               <div class="flex flex-wrap items-center gap-1">
                 <a
-                  v-if="task.url"
+                  v-if="isSafeHttpUrl(task.url)"
                   :href="task.url"
                   target="_blank"
                   rel="noopener noreferrer"

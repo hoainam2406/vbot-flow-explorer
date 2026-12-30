@@ -1,0 +1,1139 @@
+{
+  "schemaVersion": "1.0",
+  "branchId": "Nam-dev",
+  "scanMeta": {
+    "mode": "git_ref",
+    "scannedAt": "2026-12-29T07:47:23.095Z",
+    "iosRef": "Nam-dev",
+    "iosCommit": "df3082a01031720762253545950589572df4dadd",
+    "androidRef": "Nam-dev",
+    "androidCommit": "60b63a1679d467ef7338bbcc7fdffcab2957a3da",
+    "iosFileCount": 404,
+    "androidFileCount": 940
+  },
+  "entries": [
+    {
+      "id": "miniapp_event:host_action_response",
+      "kind": "miniapp_event",
+      "name": "host_action_response",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "host_action_response"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/Service/MiniAppService.swift",
+            "line": 1950,
+            "snippet": "target.emitEvent(\"host_action_response\", data: resp)"
+          },
+          {
+            "file": "VBot/Service/MiniAppService.swift",
+            "line": 1952,
+            "snippet": "VbMa.shared.emitEvent(\"host_action_response\", data: resp)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:aps",
+      "kind": "push_key",
+      "name": "aps",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "aps"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/AppDelegate.swift",
+            "line": 362,
+            "snippet": "\"has_aps\": (payload.dictionaryPayload[\"aps\"] != nil)"
+          },
+          {
+            "file": "VBot/AppDelegate/AppDelegate.swift",
+            "line": 483,
+            "snippet": "\"has_aps\": (payload.dictionaryPayload[\"aps\"] != nil)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:body",
+      "kind": "push_key",
+      "name": "body",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "body"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 35,
+            "snippet": "let rawMessage = (userInfo[\"body\"] as? String) ?? (userInfo[\"message\"] as? String)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:chatid",
+      "kind": "push_key",
+      "name": "chatId",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "chatId"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 152,
+            "snippet": "VPMLogDebug(\"qdattlog noti \\(String(describing: userInfo[\"chatId\"]))\")"
+          },
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 154,
+            "snippet": "let chatId = \"\\(userInfo[\"chatId\"] ?? \"\")\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:cid",
+      "kind": "push_key",
+      "name": "cid",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "cid"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 155,
+            "snippet": "let cid = \"\\(userInfo[\"cid\"] ?? \"\")\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:eventname",
+      "kind": "push_key",
+      "name": "eventName",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "eventName"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 31,
+            "snippet": "let typeStr = (userInfo[\"type\"] as? String) ?? (userInfo[\"eventName\"] as? String) ?? \"\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:message",
+      "kind": "push_key",
+      "name": "message",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "message"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 35,
+            "snippet": "let rawMessage = (userInfo[\"body\"] as? String) ?? (userInfo[\"message\"] as? String)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:source",
+      "kind": "push_key",
+      "name": "source",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "source"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 33,
+            "snippet": "let source = (userInfo[\"source\"] as? String) ?? \"\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:type",
+      "kind": "push_key",
+      "name": "type",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "type"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 31,
+            "snippet": "let typeStr = (userInfo[\"type\"] as? String) ?? (userInfo[\"eventName\"] as? String) ?? \"\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.security.deferred_logout_meta",
+      "kind": "socket_event",
+      "name": "vbot.security.deferred_logout_meta",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "vbot.security.deferred_logout_meta"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/SecurityManager.swift",
+            "line": 105,
+            "snippet": "private let deferredLogoutMetaKey = \"vbot.security.deferred_logout_meta\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.security.deferred_session_expired",
+      "kind": "socket_event",
+      "name": "vbot.security.deferred_session_expired",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "vbot.security.deferred_session_expired"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/SecurityManager.swift",
+            "line": 104,
+            "snippet": "private let deferredSessionExpiredKey = \"vbot.security.[REDACTED]\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.security.force_logout_reason",
+      "kind": "socket_event",
+      "name": "vbot.security.force_logout_reason",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "vbot.security.force_logout_reason"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/SecurityManager.swift",
+            "line": 103,
+            "snippet": "private let pendingReasonKey = \"vbot.security.force_logout_reason\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.security.pending_login_other_device",
+      "kind": "socket_event",
+      "name": "vbot.security.pending_login_other_device",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "vbot.security.pending_login_other_device"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/SecurityManager.swift",
+            "line": 101,
+            "snippet": "private let pendingKey = \"vbot.security.[REDACTED]\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.security.pending_login_other_device_message",
+      "kind": "socket_event",
+      "name": "vbot.security.pending_login_other_device_message",
+      "parityStatus": "ios_only",
+      "ios": {
+        "rawNames": [
+          "vbot.security.pending_login_other_device_message"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/SecurityManager.swift",
+            "line": 102,
+            "snippet": "private let pendingMessageKey = \"vbot.security.[REDACTED]\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:call_ended",
+      "kind": "miniapp_event",
+      "name": "call_ended",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "call_ended"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
+            "line": 1237,
+            "snippet": "emitEvent(\"call_ended\", endedPayload)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:call_state_changed",
+      "kind": "miniapp_event",
+      "name": "call_state_changed",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "call_state_changed"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
+            "line": 1238,
+            "snippet": "emitEvent(\"call_state_changed\", endedPayload)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:call_transfer",
+      "kind": "miniapp_event",
+      "name": "CALL_TRANSFER",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "CALL_TRANSFER"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/CallForwardDTMFHelper.kt",
+            "line": 177,
+            "snippet": "MiniAppHelper.emitEvent(\"CALL_TRANSFER\", eventMap)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:call_transfer_status",
+      "kind": "miniapp_event",
+      "name": "call_transfer_status",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "call_transfer_status"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/CallForwardDTMFHelper.kt",
+            "line": 175,
+            "snippet": "MiniAppHelper.emitEvent(\"call_transfer_status\", eventMap)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:transfer_status_changed",
+      "kind": "miniapp_event",
+      "name": "transfer_status_changed",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "transfer_status_changed"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/CallForwardDTMFHelper.kt",
+            "line": 176,
+            "snippet": "MiniAppHelper.emitEvent(\"transfer_status_changed\", eventMap)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:key1",
+      "kind": "push_key",
+      "name": "key1",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "key1"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/notification/ShowNotificationActivity.kt",
+            "line": 44,
+            "snippet": "@Suppress(\"DEPRECATION\", \"UNCHECKED_CAST\") val hashMap = intent.getSerializableExtra(\"key1\") as HashMap<String, String>"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:key2",
+      "kind": "push_key",
+      "name": "key2",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "key2"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/notification/ShowNotificationActivity.kt",
+            "line": 48,
+            "snippet": "val type = intent.getStringExtra(\"key2\")"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/notification/ShowNotificationActivity.kt",
+            "line": 104,
+            "snippet": "val type = intent.getStringExtra(\"key2\")"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:socket_connection_changed",
+      "kind": "socket_event",
+      "name": "socket_connection_changed",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "socket_connection_changed"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 49,
+            "snippet": "const val [REDACTED] = \"[REDACTED]\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:user_state_socket_event",
+      "kind": "socket_event",
+      "name": "user_state_socket_event",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "user_state_socket_event"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 48,
+            "snippet": "const val EVENT_SOCKET_MESSAGE = \"user_state_socket_event\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.call.ready",
+      "kind": "socket_event",
+      "name": "vbot.call.ready",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "vbot.call.ready"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/enums/EnumMethodSocket.kt",
+            "line": 4,
+            "snippet": "VBotCallReady(\"vbot.call.ready\"),"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.call.unready",
+      "kind": "socket_event",
+      "name": "vbot.call.unready",
+      "parityStatus": "android_only",
+      "android": {
+        "rawNames": [
+          "vbot.call.unready"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/enums/EnumMethodSocket.kt",
+            "line": 5,
+            "snippet": "VBotCallUnready(\"vbot.call.unready\"),"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:call_context_updated",
+      "kind": "miniapp_event",
+      "name": "call_context_updated",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "call_context_updated"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/Service/MiniAppService.swift",
+            "line": 1243,
+            "snippet": "presentedVC.emitEvent(\"call_context_updated\", data: ctx)"
+          },
+          {
+            "file": "VBot/Service/MiniAppService.swift",
+            "line": 1310,
+            "snippet": "ma.emitEvent(\"call_context_updated\", data: ctx)"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "call_context_updated"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
+            "line": 1067,
+            "snippet": "emitEvent(\"call_context_updated\", data)"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt",
+            "line": 1192,
+            "snippet": "emitEvent(\"call_context_updated\", mergedExtra)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "miniapp_event:filter_changed",
+      "kind": "miniapp_event",
+      "name": "filter_changed",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "filter_changed"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/Controller/NewController/Recents/UserHistoryCallViewController.swift",
+            "line": 253,
+            "snippet": "miniAppVC?.emitEvent(\"filter_changed\", data: [\"type\": \"all\"])"
+          },
+          {
+            "file": "VBot/Controller/NewController/Recents/UserHistoryCallViewController.swift",
+            "line": 257,
+            "snippet": "miniAppVC?.emitEvent(\"filter_changed\", data: [\"type\": \"missed\"])"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "filter_changed"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/phone/CallHistoryFragment.kt",
+            "line": 178,
+            "snippet": "miniAppFragment?.emitEvent(\"filter_changed\", mapOf(\"type\" to \"all\"))"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/phone/CallHistoryFragment.kt",
+            "line": 184,
+            "snippet": "miniAppFragment?.emitEvent(\"filter_changed\", mapOf(\"type\" to \"missed\"))"
+          }
+        ]
+      }
+    },
+    {
+      "id": "push_key:transid",
+      "kind": "push_key",
+      "name": "transId",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "transId"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/AppDelegate/Noti+AppDelegate.swift",
+            "line": 144,
+            "snippet": "let transId = (userInfo[\"transId\"] as? String) ?? \"\""
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "transId"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallEndSignalHandler.kt",
+            "line": 57,
+            "snippet": "val transId = data[\"transId\"]?.trim().orEmpty()"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:call",
+      "kind": "socket_event",
+      "name": "CALL",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "CALL"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 975,
+            "snippet": "} else if (payload.eventName == \"CALL_IN\" || payload.eventName == \"CALL\")"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "CALL"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallEndSignalStore.kt",
+            "line": 271,
+            "snippet": "eventName.equals(\"CALL\", ignoreCase = true)) &&"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:call_in",
+      "kind": "socket_event",
+      "name": "CALL_IN",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "CALL_IN"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 975,
+            "snippet": "} else if (payload.eventName == \"CALL_IN\" || payload.eventName == \"CALL\")"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "CALL_IN"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallEndSignalStore.kt",
+            "line": 270,
+            "snippet": "val isNotiCallEvent = (eventName.equals(\"CALL_IN\", ignoreCase = true) ||"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:call_transfer",
+      "kind": "socket_event",
+      "name": "CALL_TRANSFER",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "CALL_TRANSFER"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 954,
+            "snippet": "} else if payload.eventName == \"CALL_TRANSFER\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "CALL_TRANSFER"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/CallForwardDTMFHelper.kt",
+            "line": 124,
+            "snippet": "if (!event.equals(\"CALL_TRANSFER\", ignoreCase = true)) return null"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/SocketManager.kt",
+            "line": 292,
+            "snippet": "if (eventName.equals(\"CALL_TRANSFER\", ignoreCase = true)) {"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:end_call",
+      "kind": "socket_event",
+      "name": "END_CALL",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "END_CALL"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 996,
+            "snippet": "} else if payload.eventName == \"vbot.call.hangup\" || payload.eventName == \"END_CALL\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "END_CALL"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallEndSignalStore.kt",
+            "line": 269,
+            "snippet": "eventName == \"END_CALL\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:login_other_device",
+      "kind": "socket_event",
+      "name": "LOGIN_OTHER_DEVICE",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "LOGIN_OTHER_DEVICE"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/Service/SecurityManager.swift",
+            "line": 301,
+            "snippet": "if event != \"LOGIN_OTHER_DEVICE\" && event != \"12\" {"
+          },
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 893,
+            "snippet": "if payload.eventName == \"LOGIN_OTHER_DEVICE\" || payload.eventName == \"12\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "LOGIN_OTHER_DEVICE"
+        ],
+        "count": 3,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/firebase/FirebaseService.kt",
+            "line": 88,
+            "snippet": "if (eventName == \"LOGIN_OTHER_DEVICE\" || type == \"LOGIN_OTHER_DEVICE\" || type == \"12\") {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/SecurityManager.kt",
+            "line": 316,
+            "snippet": "if (event != \"LOGIN_OTHER_DEVICE\" && event != \"12\") return false"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/SecurityManager.kt",
+            "line": 335,
+            "snippet": "if (eventName != \"LOGIN_OTHER_DEVICE\" && eventName != \"12\") {"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:project_setup_config",
+      "kind": "socket_event",
+      "name": "PROJECT_SETUP_CONFIG",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "PROJECT_SETUP_CONFIG"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 215,
+            "snippet": "} else if eventName == \"PROJECT_SETUP_CONFIG\" {"
+          },
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 926,
+            "snippet": "} else if payload.eventName == \"PROJECT_SETUP_CONFIG\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "PROJECT_SETUP_CONFIG"
+        ],
+        "count": 5,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallAutomationSocketHelper.kt",
+            "line": 24,
+            "snippet": "if (eventName != \"PROJECT_SETUP_CONFIG\") return null"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/ContactConfigStore.kt",
+            "line": 108,
+            "snippet": "const val [REDACTED] = \"PROJECT_SETUP_CONFIG\""
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/CustomUserStateConfigStore.kt",
+            "line": 291,
+            "snippet": "if (event != \"PROJECT_SETUP_CONFIG\") return false"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/SocketManager.kt",
+            "line": 308,
+            "snippet": "} else if (eventName == \"PROJECT_SETUP_CONFIG\") {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 445,
+            "snippet": "} else if (eventName == \"PROJECT_SETUP_CONFIG\") {"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:setup_2fa",
+      "kind": "socket_event",
+      "name": "SETUP_2FA",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "SETUP_2FA"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "VBot/Service/VbTwoFactorSocketHandler.swift",
+            "line": 125,
+            "snippet": "public static let eventSetup2FA = \"SETUP_2FA\""
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "SETUP_2FA"
+        ],
+        "count": 1,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbTwoFactorSocketHandler.kt",
+            "line": 13,
+            "snippet": "const val EVENT_SETUP_2FA = \"SETUP_2FA\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:setup_device_inbound",
+      "kind": "socket_event",
+      "name": "SETUP_DEVICE_INBOUND",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "SETUP_DEVICE_INBOUND"
+        ],
+        "count": 3,
+        "sites": [
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 213,
+            "snippet": "} else if eventName == \"SETUP_DEVICE_INBOUND\" {"
+          },
+          {
+            "file": "VBot/Service/VbDeviceInboundHolder.swift",
+            "line": 102,
+            "snippet": "if event == \"SETUP_DEVICE_INBOUND\", let devices = data[\"devices\"] as? [String] {"
+          },
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 914,
+            "snippet": "} else if payload.eventName == \"SETUP_DEVICE_INBOUND\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "SETUP_DEVICE_INBOUND"
+        ],
+        "count": 3,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 441,
+            "snippet": "} else if (eventName == \"SETUP_DEVICE_INBOUND\") {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbDeviceInboundHolder.kt",
+            "line": 119,
+            "snippet": "if (event == \"SETUP_DEVICE_INBOUND\") {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbDeviceInboundHolder.kt",
+            "line": 138,
+            "snippet": "if (eventName == \"SETUP_DEVICE_INBOUND\" && (module.isEmpty() || module == \"USER\")) {"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:update_state",
+      "kind": "socket_event",
+      "name": "UPDATE_STATE",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "UPDATE_STATE"
+        ],
+        "count": 3,
+        "sites": [
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 211,
+            "snippet": "if eventName == \"UPDATE_STATE\" && (module.isEmpty || module == \"USER\") {"
+          },
+          {
+            "file": "VBot/Service/VbUserStateHolder.swift",
+            "line": 1008,
+            "snippet": "if eventName == \"UPDATE_STATE\" && (module == nil || module?.isEmpty == true || module == \"USER\") {"
+          },
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 920,
+            "snippet": "} else if payload.eventName == \"UPDATE_STATE\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "UPDATE_STATE"
+        ],
+        "count": 3,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 412,
+            "snippet": "if (eventName == \"UPDATE_STATE\" && (module.isEmpty() || module == \"USER\")) {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+            "line": 716,
+            "snippet": "if (event == \"UPDATE_STATE\") {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+            "line": 888,
+            "snippet": "if (eventName == \"UPDATE_STATE\" && (module.isEmpty() || module == \"USER\")) {"
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.call.hangup",
+      "kind": "socket_event",
+      "name": "vbot.call.hangup",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "vbot.call.hangup"
+        ],
+        "count": 2,
+        "sites": [
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 35,
+            "snippet": "\"vbot.call.hangup\","
+          },
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 996,
+            "snippet": "} else if payload.eventName == \"vbot.call.hangup\" || payload.eventName == \"END_CALL\" {"
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "vbot.call.hangup"
+        ],
+        "count": 3,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallEndSignalStore.kt",
+            "line": 267,
+            "snippet": "val isHangupEvent = method == \"vbot.call.hangup\" ||"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/domain/automation/CallEndSignalStore.kt",
+            "line": 268,
+            "snippet": "eventName == \"vbot.call.hangup\" ||"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 78,
+            "snippet": "\"vbot.call.hangup\","
+          }
+        ]
+      }
+    },
+    {
+      "id": "socket_event:vbot.state",
+      "kind": "socket_event",
+      "name": "vbot.state",
+      "parityStatus": "both",
+      "ios": {
+        "rawNames": [
+          "vbot.state"
+        ],
+        "count": 7,
+        "sites": [
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 25,
+            "snippet": "public static let allowedSendMethods: Set<String> = [\"vbot.state\"]"
+          },
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 220,
+            "snippet": "} else if eventName.isEmpty && (method.isEmpty || method == \"vbot.state\") {"
+          },
+          {
+            "file": "VBot/Service/UserStatusMiniAppBridge.swift",
+            "line": 227,
+            "snippet": "} else if msgId.isEmpty && method == \"vbot.state\" {"
+          },
+          {
+            "file": "VBot/Service/VbUserStateHolder.swift",
+            "line": 1002,
+            "snippet": "if method == \"vbot.state\" || (!msgId.isEmpty && eventName.isEmpty) {"
+          },
+          {
+            "file": "VBot/Service/VbUserStateHolder.swift",
+            "line": 1033,
+            "snippet": "guard method == \"vbot.state\" else {"
+          },
+          {
+            "file": "VBot/Service/VbUserStateHolder.swift",
+            "line": 1503,
+            "snippet": "\"method\": \"vbot.state\","
+          },
+          {
+            "file": "VBot/Service/WebSocket/VBotSocketManager.swift",
+            "line": 643,
+            "snippet": "\"method\": \"vbot.state\","
+          }
+        ]
+      },
+      "android": {
+        "rawNames": [
+          "vbot.state"
+        ],
+        "count": 7,
+        "sites": [
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/ui/enums/EnumMethodSocket.kt",
+            "line": 6,
+            "snippet": "VBotState(\"vbot.state\"),"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 61,
+            "snippet": "val ALLOWED_SEND_METHODS: Set<String> = setOf(\"vbot.state\")"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 462,
+            "snippet": "val methodAllowed = method.isEmpty() || method == \"vbot.state\""
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt",
+            "line": 467,
+            "snippet": "} else if (msgId.isEmpty() && eventName.isEmpty() && method == \"vbot.state\" && pendingRequestIds.size == 1) {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+            "line": 415,
+            "snippet": "json.put(\"method\", \"vbot.state\")"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+            "line": 824,
+            "snippet": "if (!rawText.contains(\"UPDATE_STATE\") && !rawText.contains(\"vbot.state\") && !mayMatchPendingId) {"
+          },
+          {
+            "file": "app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt",
+            "line": 834,
+            "snippet": "if (method == \"vbot.state\" || (pending != null && msgId.isNotEmpty() && msgId == pending.id && eventName.isEmpty())) {"
+          }
+        ]
+      }
+    }
+  ]
+}

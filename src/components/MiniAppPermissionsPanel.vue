@@ -24,7 +24,7 @@ import {
 } from 'lucide-vue-next';
 import { useToast } from '../composables/useToast';
 import { copyTextToClipboard, downloadTextFile } from '../core/downloadHelper';
-import { MINI_APP_CATALOG } from '../data/miniAppBridgeCatalog';
+import { MINI_APP_CATALOG, type MiniAppCatalogEntry } from '../data/miniAppBridgeCatalog';
 import {
   buildManifestPermissionsJson,
   buildModuleManifestSnippet,
@@ -49,7 +49,12 @@ const props = defineProps<{
   platformMode: PlatformViewMode;
   initialAppFilter?: string;
   hideCanvasLinks?: boolean;
+  catalog?: readonly MiniAppCatalogEntry[];
 }>();
+
+const activeCatalog = computed<readonly MiniAppCatalogEntry[]>(() =>
+  props.catalog && props.catalog.length > 0 ? props.catalog : MINI_APP_CATALOG,
+);
 
 const emit = defineEmits<{
   openFlow: [flowId: string, subFlowId?: string];
@@ -137,7 +142,7 @@ const memberModuleSpecs = computed(() =>
 );
 
 const evaluatedRows = computed(() => {
-  return MINI_APP_CATALOG.map((app) => {
+  return activeCatalog.value.map((app) => {
     const profile = MINI_APP_PERMISSION_PROFILES[app.id];
     const visibility = evaluateAppVisibility(app.id, roleState.value);
     const actions = profile ? evaluateProfileActions(profile, roleState.value) : [];
@@ -222,14 +227,14 @@ const filteredRows = computed(() => {
   });
 });
 
-const FILTER_PILLS: Array<{ id: AccessFilter; label: string }> = [
-  { id: 'all', label: `Tất cả (${MINI_APP_CATALOG.length})` },
+const FILTER_PILLS = computed<Array<{ id: AccessFilter; label: string }>>(() => [
+  { id: 'all', label: `Tất cả (${activeCatalog.value.length})` },
   { id: 'admin_only', label: 'Chỉ Admin (7)' },
   { id: 'member_perm', label: 'Theo quyền Member' },
   { id: 'everyone', label: 'Mọi tài khoản' },
   { id: 'hidden_or_call', label: 'Tab chính / In-call / Ẩn' },
   { id: 'parity', label: '⚠️ Lệch iOS ↔ Android' },
-];
+]);
 
 const SOURCE_BADGE: Record<'verified_manifest' | 'host_rbac_spec' | 'admin_or_open', { label: string; cls: string }> = {
   verified_manifest: {
@@ -299,7 +304,7 @@ const focusAppInMatrix = (appId: string) => {
           @click="subView = 'matrix'"
         >
           <ShieldCheck class="h-3.5 w-3.5" />
-          Ma trận {{ MINI_APP_CATALOG.length }} Mini App (Hiển thị + Action)
+          Ma trận {{ activeCatalog.length }} Mini App (Hiển thị + Action)
         </button>
         <button
           type="button"
@@ -532,7 +537,7 @@ const focusAppInMatrix = (appId: string) => {
             {{ pill.label }}
           </button>
           <span class="ml-auto font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Đang hiện {{ filteredRows.length }} / {{ MINI_APP_CATALOG.length }} Mini App
+            Đang hiện {{ filteredRows.length }} / {{ activeCatalog.length }} Mini App
           </span>
         </div>
       </div>

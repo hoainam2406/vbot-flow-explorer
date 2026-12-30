@@ -2178,6 +2178,103 @@ console.log('Params từ cha:', extraData);`,
     ],
   },
   {
+    id: 'flow-user-status',
+    title: 'Quản lý Trạng thái & Thiết bị qua Mini App (vb-ma-user-status)',
+    shortTitle: 'Trạng thái & Thiết bị (WS)',
+    subtitle: 'Home Capsule · Pure-SIP fallback · Pass-through vbot.state',
+    miniAppId: 'vb-ma-user-status',
+    categoryBadge: 'WebSocket Bridge',
+    summary:
+      'Chạm Home Capsule hoặc header Tài khoản khi có project_code sẽ mở Mini App vb-ma-user-status (tài khoản Pure-SIP fallback về bottom sheet native). Giao tiếp trạng thái/thiết bị 2 chiều qua UserStatusMiniAppBridge (raw pass-through, blockedEvents, pending cap 16, định dạng giờ hẹn idempotent và chống double-toast).',
+    relatedNodeId: 'ma-user-status',
+    steps: [
+      {
+        stepNumber: 1,
+        title: 'Mở vb-ma-user-status từ Home Capsule hoặc fallback Native',
+        phase: 'miniapp_call',
+        from: 'host',
+        to: 'miniapp',
+        dashed: false,
+        arrowLabel: 'openMiniApp("vb-ma-user-status") (có project_code)',
+        explanation:
+          'Host kiểm tra project_code (rỗng -> fallback sheet native), chống double-tap bằng monotonic instanceKey (iOS) / sessionGeneration WeakHashMap (Android) và đánh dấu MiniAppActiveTracker để tắt toast native trùng.',
+        hostIos: {
+          fn: 'MiniAppService.openUserStatusMiniApp (presentation watcher 11.6s)',
+          detail: 'Dọn stale tracker, xác thực lại auth/project sau withSdkProjectScopePrepared.',
+          codeRef: 'VBot/Service/MiniAppService.swift',
+        },
+        hostAndroid: {
+          fn: 'MiniAppHelper.openUserStatusMiniApp (native fallback on init/launch error)',
+          detail: 'Theo dõi sessionGeneration theo Activity và chặn double-toast trên VbDeviceInboundHolder.',
+          codeRef: 'VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/MiniAppHelper.kt',
+        },
+      },
+      {
+        stepNumber: 2,
+        title: 'Hỏi trạng thái kết nối WebSocket (user_state_get_socket_status)',
+        phase: 'miniapp_call',
+        from: 'miniapp',
+        to: 'host',
+        dashed: false,
+        arrowLabel: 'user_state_get_socket_status',
+        explanation:
+          'Mini App kiểm tra socket đã sẵn sàng hay chưa trước khi gửi lệnh đổi trạng thái hoặc thiết bị nhận cuộc gọi.',
+        hostIos: {
+          fn: 'UserStatusMiniAppBridge.actionGetSocketStatus',
+          detail: 'Trả trạng thái kết nối VBotSocketManager, bridgeVersion = 1 và projectCode hiện tại.',
+          codeRef: 'VBot/Service/UserStatusMiniAppBridge.swift',
+        },
+        hostAndroid: {
+          fn: 'UserStatusMiniAppBridge.ACTION_GET_SOCKET_STATUS',
+          detail: 'Trả trạng thái kết nối SocketManager (có liveness guard chống zombie socket nền).',
+          codeRef: 'VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt',
+        },
+      },
+      {
+        stepNumber: 3,
+        title: 'Gửi lệnh vbot.state nguyên bản & nhận ACK (user_state_socket_send)',
+        phase: 'server_os',
+        from: 'miniapp',
+        to: 'server',
+        dashed: false,
+        arrowLabel: 'user_state_socket_send { method: "vbot.state", raw_payload }',
+        explanation:
+          'Host kiểm tra allowedSendMethods ("vbot.state"), pending cap 16 và sessionGeneration rồi chuyển raw_payload lên WebSocket; khi server phản hồi, Host đẩy nguyên văn raw JSON qua user_state_socket_event (chặn SETUP_2FA, SESSION_EXPIRED, CALL_INFO).',
+        hostIos: {
+          fn: 'UserStatusMiniAppBridge.actionSocketSend (FIFO pending cap 16)',
+          detail: 'Pass-through nguyên bản raw_payload & raw text, khớp ACK an toàn.',
+          codeRef: 'VBot/Service/UserStatusMiniAppBridge.swift',
+        },
+        hostAndroid: {
+          fn: 'UserStatusMiniAppBridge.ACTION_SOCKET_SEND (<=8KB validation)',
+          detail: 'Chặn rò rỉ raw/token ra log, lọc strict project_code inbound.',
+          codeRef: 'VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/UserStatusMiniAppBridge.kt',
+        },
+      },
+      {
+        stepNumber: 4,
+        title: 'Đồng bộ nhãn/màu/icon/giờ hẹn về Capsule (user_state_sync_display)',
+        phase: 'host_reply',
+        from: 'miniapp',
+        to: 'host',
+        dashed: true,
+        arrowLabel: 'user_state_sync_display { state: 1..6, label, color, resumeAt, devices }',
+        explanation:
+          'Cập nhật VbUserStateHolder để Home Capsule hiển thị đồng nhất (định dạng giờ hẹn (HH:mm) idempotent). Khi đóng Mini App nếu chưa sync, Host tự đồng bộ lại cả trạng thái lẫn thiết bị nhận cuộc gọi.',
+        hostIos: {
+          fn: 'VbUserStateHolder.applyMiniAppDisplaySync + StateReasonUiHelper.formatMiniAppCapsuleText',
+          detail: 'Bảo vệ UserStateDisplayModel qua echo/REST polling cùng trạng thái.',
+          codeRef: 'VBot/Service/VbUserStateHolder.swift',
+        },
+        hostAndroid: {
+          fn: 'VbUserStateHolder + CloseSyncResult',
+          detail: 'Hủy auto-resume timer khi đổi state, reset dedup state khi đổi project.',
+          codeRef: 'VBot-Android/app/src/main/java/com/vpmedia/vbot/utils/manager/VbUserStateHolder.kt',
+        },
+      },
+    ],
+  },
+  {
     id: 'flow-2fa-history',
     title: 'Sự kiện Host đẩy chủ động (setup_2fa, filter_changed, theme)',
     shortTitle: 'Host Push (2FA / Filter / Theme)',
@@ -2449,14 +2546,14 @@ console.log('Admin?', isAdmin(), 'Embed param:', startParam);`,
     direction: 'miniapp_to_host',
     category: 'auth',
     summary:
-      'Xin Base MiniApp Token để gọi các API dùng chung không gắn module (tránh lỗi 403 của root token). SDK hỗ trợ cache RAM theo JWT exp.',
+      'Xin Base MiniApp Token để gọi các API dùng chung không gắn module (tránh lỗi 403 của root token). Hỗ trợ force: true khi gặp HTTP 401 để kích hoạt recoverHostAuth 3 tầng (Recover-First, Classify-Then-Act) và trả code "session_invalidated" khi phiên hết hạn.',
     miniAppCode: `import { requestMiniAppToken } from '@vbotma/sdk';\nconst token = await requestMiniAppToken(5000);`,
-    requestJson: JSON.stringify({ request_id: 'req-tok-1' }, null, 2),
+    requestJson: JSON.stringify({ request_id: 'req-tok-1', force: false }, null, 2),
     responseEvent: 'mini_app_token_result',
     responseJson: JSON.stringify({ request_id: 'req-tok-1', token: 'eyJ...', tokenType: 'Bearer', expiresAt: '2026-11-20T03:00:00.000Z' }, null, 2),
-    iosHandler: 'MiniAppService.prewarmMiniAppTokenIfNeeded (throttle 600s) + VbMaMiniAppTokenService',
-    androidHandler: 'VbMABridge.handleRequestMiniAppToken → GET /api/User/getTokenMiniApp (lazy, không pre-warm)',
-    parityNote: 'iOS pre-warm sẵn khi mở app; Android lazy fetch khi Mini App gọi và VbMaMiniAppTokenService chưa có callRefreshTokenAPI.',
+    iosHandler: 'MiniAppService.prewarmMiniAppTokenIfNeeded + VbMaMiniAppTokenService (recoverHostAuth)',
+    androidHandler: 'VbMaTokenBridgeHandler.handleRequestMiniAppToken (hỗ trợ force: true + recoverHostAuth)',
+    parityNote: 'Cả iOS và Android đã thống nhất cơ chế recoverHostAuth 3 tầng (Recovered / TransientError / SessionInvalidated).',
     usedByApps: ['vb-ma-user-contact', 'vb-ma-2fa-setting', 'vb-ma-crm', 'vb-ma-user-history-call'],
   },
   {
@@ -2481,13 +2578,13 @@ console.log('Admin?', isAdmin(), 'Embed param:', startParam);`,
     direction: 'miniapp_to_host',
     category: 'auth',
     summary:
-      'host_fetch ủy quyền cho Native Host thực hiện HTTP request kèm Bearer root token (chặn header Authorization giả từ JS); data_send gửi payload ≤4KB và tự đóng Mini App.',
+      'host_fetch ủy quyền cho Native Host thực hiện HTTP request kèm Bearer root token (chặn header Authorization giả từ JS), tích hợp 3-tier recoverHostAuth (retry 1 lần khi 401 hoặc trả code "session_invalidated"); data_send gửi payload ≤4KB và tự đóng Mini App.',
     miniAppCode: `const res = await request('host_fetch', 'host_fetch_result', {\n  request_id: crypto.randomUUID(),\n  method: 'GET',\n  path: '/api/user/profile',\n});`,
     requestJson: JSON.stringify({ request_id: 'req-hf-1', method: 'GET', path: '/api/user/profile' }, null, 2),
     responseEvent: 'host_fetch_result',
     responseJson: JSON.stringify({ request_id: 'req-hf-1', status: 200, headers: {}, body: { name: 'User A' } }, null, 2),
-    iosHandler: 'VbMaViewController.handleHostFetch(_:)',
-    androidHandler: 'VbMABridge.handleHostFetch (có telemetry trackAuthLegacyFallback)',
+    iosHandler: 'VbMaViewController.handleHostFetch(_:) + recoverHostAuth',
+    androidHandler: 'VbMaHostFetchHandler (401 recovery + retry 1 lần + session_invalidated)',
     usedByApps: ['Legacy / Proxy API calls'],
   },
   // ── Permissions & Discovery ─────────────────────────────────────
@@ -2512,7 +2609,7 @@ console.log('Admin?', isAdmin(), 'Embed param:', startParam);`,
     direction: 'host_action',
     category: 'lifecycle',
     summary:
-      'get_supported_actions kiểm tra phiên bản Host hiện tại hỗ trợ những custom action nào; get_session_info lấy socket session_id & socket_url cho kết nối thời gian thực.',
+      'get_supported_actions gộp cả danh sách built-in SDK (choose_file, upload_file, download_file, open_downloaded_file, share_downloaded_file, cancel_file_transfer) và custom action của Host App; get_session_info lấy socket session_id & socket_url cho kết nối thời gian thực.',
     miniAppCode: `postEvent('get_supported_actions' as any, { request_id: reqId });\npostEvent('request_host_action' as any, { request_id: reqId2, action: 'get_session_info' });`,
     requestJson: JSON.stringify({ request_id: 'req-sess-1', action: 'get_session_info' }, null, 2),
     responseEvent: 'supported_actions_result | host_action_result',
@@ -2599,10 +2696,10 @@ console.log('Admin?', isAdmin(), 'Embed param:', startParam);`,
   // ── User Contact Actions & Events ───────────────────────────────
   {
     id: 'ha-user-contact',
-    name: 'user_contact_get_local / refresh_server / import_device / delete_local / open_settings',
+    name: 'user_contact_get_local / refresh_server / import_device / delete_local / open_settings / get_config',
     direction: 'host_action',
     category: 'contacts',
-    summary: 'Nhóm 5 Host Action độc quyền giúp Tab 3 vb-ma-user-contact đọc SQLite theo uid, xin quyền danh bạ máy OS, nhập danh bạ điện thoại, xóa local và mở Cài đặt hệ thống.',
+    summary: 'Nhóm 6 Host Action độc quyền giúp Tab 3 vb-ma-user-contact đọc SQLite theo uid, xin quyền danh bạ máy OS, nhập danh bạ điện thoại, xóa local, mở Cài đặt hệ thống và lấy cấu hình contact.config.v1 (showMembersInContacts).',
     miniAppCode: `postEvent('request_host_action' as any, { request_id: reqId, action: 'user_contact_get_local', payload: {} });`,
     requestJson: JSON.stringify({ request_id: 'req-uc1', action: 'user_contact_import_device', payload: {} }, null, 2),
     responseEvent: 'host_action_result',
@@ -2652,8 +2749,92 @@ console.log('Admin?', isAdmin(), 'Embed param:', startParam);`,
     parityNote: 'Cả iOS và Android đã lọc emitEvent theo appId qua MiniAppActiveTracker; Android vb-ma-android-sdk tự phát theme_changed khi đổi Sáng/Tối.',
     usedByApps: ['vb-ma-user-history-call', 'vb-ma-user-contact', 'vb-ma-contact-forward', 'vb-ma-2fa-setting', 'vb-ma-work-schedule'],
   },
+  // ── User Status Mini App Bridge (VbM-920 / VbM-921) ─────────────
+  {
+    id: 'ha-user-status',
+    name: 'user_state_get_socket_status / user_state_socket_send / user_state_sync_display',
+    direction: 'host_action',
+    category: 'ui',
+    summary:
+      'Nhóm 3 Host Action độc quyền cho vb-ma-user-status (VbM-920 iOS / VbM-921 Android): kiểm tra kết nối WebSocket, gửi khung raw vbot.state pass-through và đồng bộ hiển thị trạng thái/màu/icon/giờ hẹn/thiết bị về Capsule.',
+    miniAppCode: `postEvent('request_host_action' as any, { request_id: reqId, action: 'user_state_get_socket_status', payload: {} });
+postEvent('request_host_action' as any, { request_id: req2, action: 'user_state_socket_send', payload: { method: 'vbot.state', raw_payload: rawJson } });`,
+    requestJson: JSON.stringify({ request_id: 'req-us1', action: 'user_state_sync_display', payload: { state: 5, label: 'Họp nội bộ', resumeAt: 1766640000000 } }, null, 2),
+    responseEvent: 'host_action_result',
+    responseJson: JSON.stringify({ request_id: 'req-us1', ok: true, connected: true, bridgeVersion: 1 }, null, 2),
+    iosHandler: 'UserStatusMiniAppBridge.swift (raw pass-through, blockedEvents, pending cap 16)',
+    androidHandler: 'UserStatusMiniAppBridge.kt (<=8KB vbot.state validation, CloseSyncResult)',
+    parityNote: 'Hardening 23-24/12 đồng bộ trên Nam-dev (iOS 5ac9cb3 / Android 8407626f); chưa merge sang Nam-dev-SBSI.',
+    usedByApps: ['vb-ma-user-status'],
+  },
+  {
+    id: 'ev-user-status-socket',
+    name: 'user_state_socket_event / socket_connection_changed',
+    direction: 'host_to_miniapp',
+    category: 'ui',
+    summary:
+      'Host đẩy nguyên văn message WebSocket liên quan trạng thái/thiết bị (lọc bỏ SETUP_2FA, SESSION_EXPIRED, CALL_INFO) và thông báo thay đổi trạng thái kết nối socket xuống vb-ma-user-status.',
+    miniAppCode: `on('user_state_socket_event' as any, ({ raw }) => handleSocketRaw(raw));
+on('socket_connection_changed' as any, ({ connected }) => updateSocketBadge(connected));`,
+    responseJson: JSON.stringify({ raw: '{"event":"UPDATE_STATE","data":{"state":1}}', connected: true }, null, 2),
+    iosHandler: 'UserStatusMiniAppBridge.eventSocketMessage / eventSocketConnectionChanged',
+    androidHandler: 'UserStatusMiniAppBridge.EVENT_SOCKET_MESSAGE / EVENT_SOCKET_CONNECTION_CHANGED',
+    usedByApps: ['vb-ma-user-status'],
+  },
+  // ── Contact Config & Call Automation v2 ─────────────────────────
+  {
+    id: 'ha-contact-config',
+    name: 'user_contact_get_config / contact_config_updated',
+    direction: 'host_action',
+    category: 'contacts',
+    summary:
+      'Đồng bộ cấu hình contact.config.v1 (showMembersInContacts) từ GET api/project/getProjectConfig + WebSocket PROJECT_SETUP_CONFIG sang vb-ma-user-contact (VbM-909).',
+    miniAppCode: `postEvent('request_host_action' as any, { request_id: reqId, action: 'user_contact_get_config', payload: { forceRefresh: false } });
+on('contact_config_updated' as any, ({ showMembersInContacts }) => toggleMembersTab(showMembersInContacts));`,
+    requestJson: JSON.stringify({ request_id: 'req-cc1', action: 'user_contact_get_config', payload: { forceRefresh: false } }, null, 2),
+    responseEvent: 'host_action_result',
+    responseJson: JSON.stringify({ showMembersInContacts: true, projectCode: 'PRJ01', updatedAt: 1766640000000 }, null, 2),
+    iosHandler: 'ContactConfigStore.swift + UserContactsMiniAppViewController.swift',
+    androidHandler: 'ContactConfigStore.kt + UserContactMiniAppBridgeHelper.kt',
+    usedByApps: ['vb-ma-user-contact'],
+  },
+  {
+    id: 'ha-customer-created',
+    name: 'customer_created',
+    direction: 'host_action',
+    category: 'call',
+    summary:
+      'Mini App vb-ma-crm thông báo cho Host khi vừa tạo mới khách hàng trong cuộc gọi (Call Automation v2) để cập nhật tên KH, tiêu đề Ticket và wrap-up snapshot.',
+    miniAppCode: `postEvent('request_host_action' as any, { request_id: reqId, action: 'customer_created', payload: { customerId: 501, fullName: 'Nguyễn Văn A', phone: '0909111222' } });`,
+    requestJson: JSON.stringify({ request_id: 'req-cust1', action: 'customer_created', payload: { customerId: 501, fullName: 'Nguyễn Văn A', phone: '0909111222' } }, null, 2),
+    responseEvent: 'host_action_result',
+    responseJson: JSON.stringify({ ok: true }, null, 2),
+    iosHandler: 'CallActionBridgeHelper.swift -> CallAutomationCoordinator.shared',
+    androidHandler: 'CallActionBridgeHelper.kt -> CallAutomationCoordinator.shared',
+    usedByApps: ['vb-ma-crm', 'vb-ma-crm-v2'],
+  },
+  // ── Native File Transfer SDK Built-in Actions (VbMaSDK 1.5.0) ───
+  {
+    id: 'sdk-file-transfer',
+    name: 'choose_file / upload_file / download_file / open_downloaded_file / share_downloaded_file / cancel_file_transfer',
+    direction: 'miniapp_to_host',
+    category: 'ui',
+    summary:
+      'Nhóm 6 lệnh built-in mới của VbMaSDK (iOS 31a4302 / Android v1.5.0 5990ff0) hỗ trợ chọn tệp gốc (Camera/Thư viện/Tài liệu/Audio), tải lên/tải xuống streaming, mở/chia sẻ tệp đã tải và hủy chuyển tệp.',
+    miniAppCode: `// Kiểm tra trước qua get_supported_actions\npostEvent('choose_file' as any, { accept: ['audio/*', 'application/pdf'], sources: ['files'], maxCount: 1 });`,
+    requestJson: JSON.stringify({ accept: ['application/pdf', 'image/*'], sources: ['camera', 'gallery', 'files'], maxSizeBytes: 10485760 }, null, 2),
+    responseEvent: 'file_transfer_result',
+    responseJson: JSON.stringify({ ok: true, transferId: 'tr_01', mimeType: 'application/pdf' }, null, 2),
+    iosHandler: 'VbMaSDK native file engine + blob streaming + G711CorsFetch FormData/binary',
+    androidHandler: 'VbMaFileChooserCoordinator + VbMaFileProvider + audio MIME alias normalization',
+    parityNote: 'Android chuẩn hóa alias MIME audio (m4a/wav/ogg) cho các trình quản lý file OEM; kiểm tra get_supported_actions trước khi gọi.',
+    usedByApps: ['Tất cả Mini App có đính kèm tệp'],
+  },
 ];
 
+/**
+ * @deprecated Sử dụng data/miniapps.json (virtual:miniapp-registry) làm nguồn sự thật duy nhất (SSOT).
+ */
 export const MINI_APP_CATALOG: MiniAppCatalogEntry[] = [
   // ── 3 Mini App nhúng Tab chính (2 utility + 1 Cuộc gọi) ─────────
   {
@@ -3120,7 +3301,7 @@ export const MINI_APP_CATALOG: MiniAppCatalogEntry[] = [
     iosPermissionRule: 'Trang Tính năng LUÔN hiển thị cho mọi Member (đã gỡ khỏi memberAppPermissions trên iOS Nam-dev)',
     androidPermissionRule: 'Trang Tính năng LUÔN hiển thị cho mọi Member (không lọc KHACH_HANG)',
     bridgeTier: 'core_sdk',
-    customActions: ['make_call', 'check_permissions', 'open_mini_app'],
+    customActions: ['make_call', 'check_permissions', 'open_mini_app', 'customer_created'],
     simulatorFlowId: 'flow-make-call',
     relatedNodeId: 'ma-crm',
   },
@@ -3246,6 +3427,27 @@ export const MINI_APP_CATALOG: MiniAppCatalogEntry[] = [
     relatedNodeId: 'ma-2fa-setting',
     parityNote: 'Cả iOS và Android đều theo dõi mở màn qua MiniAppActiveTracker + emitEventIfMiniAppOpen trước khi đẩy setup_2fa.',
   },
+  {
+    id: 'vb-ma-user-status',
+    nameVi: 'Trạng thái & Thiết bị',
+    nameEn: 'Status & Devices',
+    category: 'Cài đặt hệ thống',
+    placement: 'hidden_setting',
+    accessLevel: 'everyone',
+    iosPermissionRule: 'hiddenApps (mở từ Home Capsule / header Tài khoản khi có project_code; fallback Native cho Pure-SIP)',
+    androidPermissionRule: 'hiddenApps (mở từ Home Capsule / header Tài khoản khi có project_code; fallback Native cho Pure-SIP)',
+    bridgeTier: 'custom_bridge',
+    customActions: [
+      'user_state_get_socket_status',
+      'user_state_sync_display',
+      'user_state_socket_send',
+      'user_state_socket_event',
+      'socket_connection_changed',
+    ],
+    simulatorFlowId: 'flow-user-status',
+    relatedNodeId: 'ma-user-status',
+    parityNote: 'Đã gia cố hardening 23-24/12 trên Nam-dev (iOS 5ac9cb3 / Android 8407626f); chưa merge sang Nam-dev-SBSI.',
+  },
 ];
 
 export const BRIDGE_PARITY_ALERTS: BridgeParityAlert[] = [
@@ -3311,9 +3513,19 @@ export function resolveActionFlowTarget(
     case 'user_contact_import_device':
     case 'user_contact_delete_local':
     case 'user_contact_open_settings':
+    case 'user_contact_get_config':
+    case 'contact_config_updated':
     case 'user_contacts_updated':
     case 'toggle_actions_menu':
       return { flowId: 'flow-user-contact' };
+    case 'user_state_get_socket_status':
+    case 'user_state_sync_display':
+    case 'user_state_socket_send':
+    case 'user_state_socket_event':
+    case 'socket_connection_changed':
+      return { flowId: 'flow-user-status' };
+    case 'customer_created':
+      return { flowId: 'flow-make-call' };
     case 'check_permissions':
       return { flowId: 'flow-permissions' };
     case 'request_module_token':

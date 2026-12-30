@@ -12,6 +12,7 @@ import {
   Download,
   FileCode2,
   FolderGit2,
+  Link2,
   Loader2,
   RotateCcw,
   Save,
@@ -45,18 +46,26 @@ import { copyTextToClipboard, downloadTextFile } from '../core/downloadHelper';
 import { PARITY_VERDICT_LABELS } from '../core/parityAnalyzer';
 import type { SourcePeekLaunchContext } from '../core/sourcePeekClient';
 import { loadDevWorkspaceSettings } from '../core/workspaceSettings';
-import type {
-  CodebaseFileEntry,
-  CodebasePlatform,
-  CodebaseRegistryFile,
-  CodebaseSymbol,
-  TaskPlaybook,
+import {
+  isSafeCodebaseRelativePath,
+  type CodebaseFileEntry,
+  type CodebasePlatform,
+  type CodebaseRegistryFile,
+  type CodebaseSymbol,
+  type TaskPlaybook,
 } from '../data/codebaseSchema';
 import type { MergedFlowDataset } from '../data/schema';
 import CodebaseEditorDrawer from './CodebaseEditorDrawer.vue';
 import CodebaseRegistryPanel from './CodebaseRegistryPanel.vue';
 
 export type CodebaseStudioTab = 'navigator' | 'registry';
+
+export interface CodebaseLaunchContext {
+  cbView?: CodebaseStudioTab;
+  cbTab?: 'files' | 'unclassified' | 'playbooks';
+  cbFile?: string;
+  cbPlaybook?: string;
+}
 
 const props = defineProps<{
   open: boolean;
@@ -67,6 +76,7 @@ const props = defineProps<{
   canUndo: boolean;
   localDevWritable: boolean;
   saving?: boolean;
+  initialContext?: CodebaseLaunchContext | null;
 }>();
 
 const emit = defineEmits<{
@@ -78,16 +88,66 @@ const emit = defineEmits<{
   importJson: [rawJson: string];
   openSourcePeek: [context: SourcePeekLaunchContext];
   jumpToNode: [nodeId: string];
+  contextChange: [context: CodebaseLaunchContext];
 }>();
 
 const { pushToast } = useToast();
 
 const activeTab = ref<CodebaseStudioTab>('navigator');
+const registryViewMode = ref<'files' | 'unclassified' | 'playbooks'>('files');
+const registryFileId = ref<string | undefined>(undefined);
+const registryPlaybookId = ref<string | undefined>(undefined);
 const taskQuery = ref('');
 const selectedPlaybookId = ref<string>('');
 const platformFilter = ref<'all' | 'ios' | 'android' | 'both'>('all');
 const completedSteps = ref<Record<string, boolean>>({});
 const importInputRef = ref<HTMLInputElement | null>(null);
+
+const emitContextChange = () => {
+  if (!props.open) return;
+  if (activeTab.value === 'registry') {
+    emit('contextChange', {
+      cbView: 'registry',
+      cbTab: registryViewMode.value,
+      ...(registryViewMode.value === 'files' && registryFileId.value
+        ? { cbFile: registryFileId.value }
+        : {}),
+      ...(registryViewMode.value === 'playbooks' && registryPlaybookId.value
+        ? { cbPlaybook: registryPlaybookId.value }
+        : {}),
+    });
+    return;
+  }
+  emit('contextChange', { cbView: 'navigator' });
+};
+
+const switchStudioTab = (tab: CodebaseStudioTab) => {
+  activeTab.value = tab;
+  emitContextChange();
+};
+
+const handleRegistryViewModeChange = (mode: 'files' | 'unclassified' | 'playbooks') => {
+  registryViewMode.value = mode;
+  emitContextChange();
+};
+
+const handleRegistrySelectFile = (fileId: string) => {
+  registryFileId.value = fileId;
+  emitContextChange();
+};
+
+const handleRegistrySelectPlaybook = (playbookId: string) => {
+  registryPlaybookId.value = playbookId;
+  emitContextChange();
+};
+
+const copyShareLink = async () => {
+  const ok = await copyTextToClipboard(window.location.href);
+  pushToast(
+    ok ? 'Đã sao chép liên kết chia sẻ' : 'Không thể sao chép liên kết',
+    ok ? 'success' : 'error',
+  );
+};
 
 // Local scan state
 const scanReport = ref<CodebaseScanReport | null>(null);
@@ -255,6 +315,10 @@ const openQuickClassify = (
     symbols?: CodebaseSymbol[];
   },
 ) => {
+  if (!isSafeCodebaseRelativePath(codeRef)) {
+    pushToast(`Đường dẫn không hợp lệ hoặc không an toàn: "${codeRef}"`, 'error');
+    return;
+  }
   const existingIds = new Set(props.registry.files.map((f) => f.id));
   const layerIds = new Set(props.registry.layers.map((l) => l.id));
   editorMode.value = 'file';
@@ -306,9 +370,51 @@ const handleDeleteFile = (fileId: string) => {
 };
 
 const handleApplyMovedPath = (fileId: string, newPath: string) => {
+  if (!isSafeCodebaseRelativePath(newPath)) {
+    pushToast(`Đường dẫn mới không hợp lệ hoặc không an toàn: "${newPath}"`, 'error');
+    return;
+  }
   const existing = props.registry.files.find((f) => f.id === fileId);
   if (!existing) return;
   handleSaveFile({ ...existing, path: newPath }, existing.id);
+};
+
+const handleBatchAddFiles = (entries: CodebaseFileEntry[]) => {
+  if (entries.length === 0) return;
+  let nextRegistry = props.registry;
+  let addedCount = 0;
+  let rejectedCount = 0;
+  let firstError = '';
+  for (const entry of entries) {
+    if (!isSafeCodebaseRelativePath(entry.path)) {
+      rejectedCount += 1;
+      if (!firstError) {
+        firstError = `Đường dẫn không an toàn: "${entry.path}"`;
+      }
+      continue;
+    }
+    const res = upsertCodebaseFile(nextRegistry, entry);
+    if (res.ok) {
+      nextRegistry = res.data;
+      addedCount += 1;
+    } else {
+      rejectedCount += 1;
+      if (!firstError) {
+        firstError = res.error;
+      }
+    }
+  }
+  if (addedCount > 0) {
+    emit('update:registry', nextRegistry);
+    pushToast(
+      rejectedCount > 0
+        ? `Đã thêm ${addedCount}/${entries.length} file vào nháp Codebase (bỏ qua ${rejectedCount}: ${firstError})`
+        : `Đã thêm ${addedCount} file vào bản nháp Codebase`,
+      'success',
+    );
+  } else if (firstError) {
+    pushToast(firstError, 'error');
+  }
 };
 
 const handleSavePlaybook = (playbook: TaskPlaybook, originalId?: string) => {
@@ -345,9 +451,24 @@ const onKeyDown = (event: KeyboardEvent) => {
 };
 
 watch(
-  () => props.open,
-  (isOpen) => {
+  () => [props.open, props.initialContext] as const,
+  ([isOpen, ctx]) => {
     if (isOpen) {
+      const hasRegistryItems = Boolean(ctx?.cbTab || ctx?.cbFile || ctx?.cbPlaybook);
+      if (ctx?.cbView === 'registry' || hasRegistryItems) {
+        activeTab.value = 'registry';
+      } else if (ctx?.cbView === 'navigator') {
+        activeTab.value = 'navigator';
+      }
+      if (ctx?.cbTab) {
+        registryViewMode.value = ctx.cbTab;
+      } else if (ctx?.cbPlaybook) {
+        registryViewMode.value = 'playbooks';
+      } else if (ctx?.cbFile) {
+        registryViewMode.value = 'files';
+      }
+      registryFileId.value = ctx?.cbFile;
+      registryPlaybookId.value = ctx?.cbPlaybook;
       window.addEventListener('keydown', onKeyDown, true);
     } else {
       window.removeEventListener('keydown', onKeyDown, true);
@@ -424,7 +545,7 @@ onBeforeUnmount(() => {
                 ? 'bg-white text-indigo-700 shadow-2xs dark:bg-slate-800 dark:text-cyan-300'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             "
-            @click="activeTab = 'navigator'"
+            @click="switchStudioTab('navigator')"
           >
             <Compass class="h-3.5 w-3.5" />
             Tôi muốn làm gì?
@@ -437,7 +558,7 @@ onBeforeUnmount(() => {
                 ? 'bg-white text-indigo-700 shadow-2xs dark:bg-slate-800 dark:text-cyan-300'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             "
-            @click="activeTab = 'registry'"
+            @click="switchStudioTab('registry')"
           >
             <FolderGit2 class="h-3.5 w-3.5" />
             Danh mục Mã nguồn &amp; Đồng bộ
@@ -487,6 +608,15 @@ onBeforeUnmount(() => {
         >
           <Download class="h-3.5 w-3.5" />
           JSON
+        </button>
+        <button
+          type="button"
+          title="Sao chép liên kết chia sẻ"
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          @click="copyShareLink"
+        >
+          <Link2 class="h-3.5 w-3.5" />
+          Copy link
         </button>
         <button
           type="button"
@@ -948,15 +1078,22 @@ onBeforeUnmount(() => {
       :scan-report="scanReport"
       :scanning="scanning"
       :scan-error="scanError"
+      :initial-view-mode="registryViewMode"
+      :initial-file-id="registryFileId"
+      :initial-playbook-id="registryPlaybookId"
       @scan-local="handleScanLocal"
       @add-file="openCreateFile"
       @edit-file="openEditFile"
       @quick-classify-ref="openQuickClassify"
       @apply-moved-path="handleApplyMovedPath"
+      @batch-add-files="handleBatchAddFiles"
       @add-playbook="openCreatePlaybook"
       @edit-playbook="openEditPlaybook"
       @open-source-peek="emit('openSourcePeek', $event)"
       @jump-to-node="handleJumpToNode"
+      @view-mode-change="handleRegistryViewModeChange"
+      @select-file="handleRegistrySelectFile"
+      @select-playbook="handleRegistrySelectPlaybook"
     />
 
     <!-- Editor Drawer -->
